@@ -577,8 +577,7 @@ function renderDashboard(fresh) {
         return '<div class="metric" title="Накладные расходы компании за период, в евро. Ежемесячные — по доле дней месяца, годовые — 1/12 в месяц, разовые — целиком в своём месяце. Будущие дни не считаются."><div class="l">Накладные за период</div><div class="v">' + eur(Math.round(oh * 100) / 100) + '</div></div>' +
           '<div class="metric" title="EBITDA = (Доход − Расход по заказам) − Накладные за период. Налог по заказам не вычитается."><div class="l">EBITDA</div><div class="v ' + (ebitda >= 0 ? 'pos' : 'neg') + '">' + eur(Math.round(ebitda * 100) / 100) + '</div></div>';
       })() : '') +
-      '<div class="metric"><div class="l">Рейсов</div><div class="v">' + tot.tripsCount + '</div></div>' +
-      '<div class="metric"><div class="l">Сделок</div><div class="v">' + tot.dealsCount + '</div></div>' +
+      '<div class="metric" title="Все заказы за период без черновиков: ' + tot.tripsCount + ' рейсов из старой таблицы + ' + tot.dealsCount + ' заказов с расчётом"><div class="l">Сделки</div><div class="v">' + (tot.tripsCount + tot.dealsCount) + '</div></div>' +
     '</div>' +
     '<div id="dashExp"></div>' +
     (tot.noClientCount ? '<div class="card"><div class="row"><div><strong>У ' + tot.noClientCount + ' заказов не указан клиент.</strong><div class="sub">Откройте заказ и назначьте клиента, тогда он появится в отчётах по клиентам.</div></div><button class="btn ghost small" id="showNoClient" type="button">Показать заказы</button></div></div>' : '') +
