@@ -53,6 +53,16 @@ button{font-family:inherit}
 .metric .l{font-size:13px;color:var(--muted)}
 .metric .v{font-size:28px;font-weight:600;letter-spacing:-.5px}
 .metric[title]{cursor:help}
+.metrics .metric[data-m]{cursor:pointer;transition:border-color .15s}
+.metrics .metric[data-m]:hover{border-color:var(--field)}
+.metric .more{font-size:11px;color:var(--muted);margin-top:-4px}
+.modal.md{max-width:720px}
+.mdf{background:var(--bg);border-radius:8px;padding:12px 14px;font-size:14px;line-height:1.6}
+.mdf .big{font-size:16px;font-weight:600}
+.mdlist{max-height:46vh;overflow:auto;border:1px solid var(--line);border-radius:8px}
+.mdlist table{min-width:0}
+.mdlist tr[data-href]{cursor:pointer}
+.mdlist tr[data-href]:hover td{background:var(--bg)}
 .ohsum{font-size:15px;padding:4px 2px}
 .ohsum strong{font-size:18px}
 .ohtbl tr.ohrow{cursor:pointer}
@@ -556,6 +566,79 @@ function clientsBlock(tot) {
     '</tbody></table></div></div>';
 }
 
+// Карточка дашборда: нажатие открывает формулу и расчёт за выбранный период.
+const mcard = (key, label, value, cls) => '<div class="metric" data-m="' + key + '" role="button" tabindex="0" aria-label="' + esc(label) + ': как посчитано">' +
+  '<div class="l">' + esc(label) + '</div><div class="v' + (cls ? ' ' + cls : '') + '">' + value + '</div><div class="more">как посчитано →</div></div>';
+const eur2 = (n) => eur(Math.round((Number(n) || 0) * 100) / 100);
+function openMetricDetail(key, range, tot) {
+  const today = todayIso();
+  const list = (orders || []).filter((o) => ORDER_COUNTED.includes(o.status) && inRange(o.start_date, range));
+  const kindN = (k) => list.filter((o) => o.kind === k).length;
+  const sumK = (k, f) => list.filter((o) => o.kind === k).reduce((s, o) => s + numZ(o[f]), 0);
+  const periodTxt = !range ? 'Всё время' : 'Период: ' + (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…');
+  const gross = tot.income - tot.cost;
+  const ohParts = overheadsParts(overheads, range, today), oh = ohParts.reduce((s, x) => s + x.eur, 0);
+  // Список заказов, из которых сложилась цифра: по убыванию значения выбранного поля.
+  const orderList = (cols, sortF) => {
+    if (!list.length) return '<div class="pad muted">За этот период заказов нет</div>';
+    const rows = list.slice().sort((a, b) => sortF ? numZ(b[sortF]) - numZ(a[sortF]) : String(b.start_date || '').localeCompare(String(a.start_date || '')));
+    return '<div class="mdlist"><table class="tbl-sm"><thead><tr><th>Загрузка</th><th>Заказ</th><th>Клиент</th>' + cols.map((c) => '<th class="r">' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map((o) => '<tr data-href="' + esc((o.kind === 'trip' ? '#/trip/' : '#/deal/') + o.id) + '"><td style="white-space:nowrap">' + fdate(o.start_date) + '</td>' +
+        '<td>' + esc(o.title || (o.kind === 'trip' ? 'Рейс' : 'Без названия')) + '</td><td>' + esc(clientName(o.client_id) || '—') + '</td>' +
+        cols.map((c) => '<td class="r" style="white-space:nowrap">' + c[1](o) + '</td>').join('') + '</tr>').join('') +
+      '</tbody></table></div>';
+  };
+  const split = (f) => '<div class="sub">Рейсы (' + kindN('trip') + '): ' + eur2(sumK('trip', f)) + ' · Заказы с расчётом (' + kindN('deal') + '): ' + eur2(sumK('deal', f)) + '</div>';
+  const ohDesc = (x) => {
+    const o = x.o, cur = o.currency || 'EUR';
+    const base = money(numZ(o.amount), cur) + (cur !== 'EUR' ? ' × ' + String(ohFx(o)).replace('.', ',') + ' = ' + eur2(ohEur(o)) : '');
+    if (o.frequency === 'once') return base + ', разово в ' + ohMonth(o.start_month);
+    const per = o.frequency === 'yearly' ? base + ' ÷ 12 = ' + eur2(x.per) + ' в месяц' : base + ' в месяц';
+    const parts = [];
+    if (x.full) parts.push(x.full + ' полн. мес.');
+    x.partial.forEach((q) => parts.push(q.days + ' из ' + q.dim + ' дн. (' + q.month + ')'));
+    return per + ' × ' + parts.join(' + ');
+  };
+  const ohTable = !ohParts.length ? '<div class="pad muted">За этот период накладных нет</div>' :
+    '<div class="mdlist"><table class="tbl-sm"><thead><tr><th>Расход</th><th>Как посчитано</th><th class="r">За период</th></tr></thead><tbody>' +
+    ohParts.map((x) => '<tr><td>' + esc(x.o.name || '—') + '<div class="sub">' + esc(OH_CAT[x.o.category] || OH_CAT.other) + '</div></td><td>' + esc(ohDesc(x)) + '</td><td class="r" style="white-space:nowrap">' + eur2(x.eur) + '</td></tr>').join('') +
+    '</tbody></table></div>';
+  const D = {
+    income: ['Доход', 'Доход = сумма дохода всех заказов за период (рейсы и заказы с расчётом, без черновиков), в евро.',
+      '<span class="big">' + eur2(tot.income) + '</span>' + split('income_eur'),
+      orderList([['Доход', (o) => eur2(o.income_eur)]], 'income_eur')],
+    tax: ['Налоги', 'Налоги = сумма налога по всем заказам за период. У каждого заказа налог считается от разницы (доход − расход) по его ставке, например 18%. Если разница отрицательная, налог 0.',
+      '<span class="big">' + eur2(tot.tax) + '</span>' + split('tax_eur'),
+      orderList([['Доход', (o) => eur2(o.income_eur)], ['Расход', (o) => eur2(o.cost_eur)], ['Налог', (o) => eur2(o.tax_eur)]], 'tax_eur')],
+    profit: ['Чистая прибыль', 'Чистая прибыль = Доход − Расход − Налоги (по заказам за период).',
+      eur2(tot.income) + ' − ' + eur2(tot.cost) + ' − ' + eur2(tot.tax) + ' = <span class="big ' + (tot.profit >= 0 ? 'pos' : 'neg') + '">' + eur2(tot.profit) + '</span>' +
+        '<div class="sub">Накладные расходы компании сюда не входят — они в карточке «EBITDA».</div>',
+      orderList([['Доход', (o) => eur2(o.income_eur)], ['Расход', (o) => eur2(o.cost_eur)], ['Налог', (o) => eur2(o.tax_eur)], ['Прибыль', (o) => '<span class="' + (numZ(o.net_eur) >= 0 ? 'pos' : 'neg') + '">' + eur2(o.net_eur) + '</span>']], 'net_eur')],
+    margin: ['Маржа', 'Маржа = Чистая прибыль ÷ Доход × 100%.',
+      tot.income > 0 ? eur2(tot.profit) + ' ÷ ' + eur2(tot.income) + ' × 100% = <span class="big">' + (tot.profit / tot.income * 100).toFixed(1).replace('.', ',') + '%</span>' : 'Дохода за период нет, маржа 0%.',
+      orderList([['Доход', (o) => eur2(o.income_eur)], ['Прибыль', (o) => eur2(o.net_eur)], ['Маржа', (o) => numZ(o.income_eur) ? (numZ(o.net_eur) / numZ(o.income_eur) * 100).toFixed(1).replace('.', ',') + '%' : '—']], 'income_eur')],
+    overheads: ['Накладные за период', 'Ежемесячный расход: сумма × доля дней каждого месяца в периоде. Годовой: то же от суммы ÷ 12. Разовый: целиком, если его месяц попадает в период. Всё в евро по курсу расхода; будущие дни не считаются.',
+      '<span class="big">' + eur2(oh) + '</span><div class="sub">Список расходов — в «Финансы» → «Расходы компании».</div>', ohTable],
+    ebitda: ['EBITDA', 'EBITDA = (Доход − Расход по заказам) − Накладные за период. Налог по заказам не вычитается.',
+      '(' + eur2(tot.income) + ' − ' + eur2(tot.cost) + ') − ' + eur2(oh) + ' = ' + eur2(gross) + ' − ' + eur2(oh) + ' = <span class="big ' + (gross - oh >= 0 ? 'pos' : 'neg') + '">' + eur2(gross - oh) + '</span>', ohTable],
+    count: ['Сделки', 'Сделки = все заказы за период без черновиков: рейсы из старой таблицы + заказы с расчётом.',
+      tot.tripsCount + ' + ' + tot.dealsCount + ' = <span class="big">' + (tot.tripsCount + tot.dealsCount) + '</span><div class="sub">Рейсы: ' + tot.tripsCount + ' · Заказы с расчётом: ' + tot.dealsCount + '</div>',
+      orderList([['Тип', (o) => o.kind === 'trip' ? 'Рейс' : 'С расчётом'], ['Доход', (o) => eur2(o.income_eur)]], null)]
+  };
+  const d = D[key]; if (!d) return;
+  const close = () => { $('modalRoot').innerHTML = ''; document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  $('modalRoot').innerHTML = '<div class="overlay" id="mdOv"><div class="modal md" role="dialog" aria-label="' + esc(d[0]) + ': как посчитано">' +
+    '<div class="row" style="padding:0;border:0"><h2 style="margin:0">' + esc(d[0]) + '</h2><button class="btn ghost small" type="button" id="mdClose">Закрыть</button></div>' +
+    '<div class="sub">' + esc(periodTxt) + '. Суммы в евро.</div>' +
+    '<div><strong>Формула.</strong> ' + esc(d[1]) + '</div>' +
+    '<div class="mdf"><strong>Расчёт:</strong> ' + d[2] + '</div>' + d[3] + '</div></div>';
+  document.addEventListener('keydown', onKey);
+  $('mdClose').onclick = close; $('mdClose').focus();
+  $('mdOv').onclick = (e) => { if (e.target.id === 'mdOv') close(); };
+  $('modalRoot').querySelectorAll('tr[data-href]').forEach((tr) => { tr.onclick = () => { close(); location.hash = tr.getAttribute('data-href'); }; });
+}
+
 function renderDashboard(fresh) {
   setNav('home');
   const range = periodRange(dashPeriod);
@@ -568,22 +651,26 @@ function renderDashboard(fresh) {
     '<div class="acts"><button class="btn ghost" type="button" data-qi>Быстрый ввод</button><a class="btn" href="#/orders/new" style="text-decoration:none">+ Новый заказ</a></div></div>' +
     periodHtml(dashPeriod, 'p') +
     '<div class="metrics">' +
-      '<div class="metric"><div class="l">Доход</div><div class="v">' + eur(inc) + '</div></div>' +
-      '<div class="metric"><div class="l">Налоги</div><div class="v">' + eur(tax) + '</div></div>' +
-      '<div class="metric"><div class="l">Чистая прибыль</div><div class="v ' + (pr >= 0 ? 'pos' : 'neg') + '">' + eur(pr) + '</div></div>' +
-      '<div class="metric" title="Маржа = Чистая прибыль ÷ Доход × 100%. Чистая прибыль здесь уже после налога по заказам. Накладные в неё не входят."><div class="l">Маржа</div><div class="v">' + margin.toFixed(1).replace('.', ',') + '%</div></div>' +
+      mcard('income', 'Доход', eur(inc)) + mcard('tax', 'Налоги', eur(tax)) +
+      mcard('profit', 'Чистая прибыль', eur(pr), pr >= 0 ? 'pos' : 'neg') +
+      mcard('margin', 'Маржа', margin.toFixed(1).replace('.', ',') + '%') +
       (overheads.length ? (() => {
         const oh = overheadsForPeriod(overheads, range, todayIso()), ebitda = (inc - tot.cost) - oh;
-        return '<div class="metric" title="Накладные расходы компании за период, в евро. Ежемесячные — по доле дней месяца, годовые — 1/12 в месяц, разовые — целиком в своём месяце. Будущие дни не считаются."><div class="l">Накладные за период</div><div class="v">' + eur(Math.round(oh * 100) / 100) + '</div></div>' +
-          '<div class="metric" title="EBITDA = (Доход − Расход по заказам) − Накладные за период. Налог по заказам не вычитается."><div class="l">EBITDA</div><div class="v ' + (ebitda >= 0 ? 'pos' : 'neg') + '">' + eur(Math.round(ebitda * 100) / 100) + '</div></div>';
+        return mcard('overheads', 'Накладные за период', eur(Math.round(oh * 100) / 100)) +
+          mcard('ebitda', 'EBITDA', eur(Math.round(ebitda * 100) / 100), ebitda >= 0 ? 'pos' : 'neg');
       })() : '') +
-      '<div class="metric" title="Все заказы за период без черновиков: ' + tot.tripsCount + ' рейсов из старой таблицы + ' + tot.dealsCount + ' заказов с расчётом"><div class="l">Сделки</div><div class="v">' + (tot.tripsCount + tot.dealsCount) + '</div></div>' +
+      mcard('count', 'Сделки', tot.tripsCount + tot.dealsCount) +
     '</div>' +
     '<div id="dashExp"></div>' +
     (tot.noClientCount ? '<div class="card"><div class="row"><div><strong>У ' + tot.noClientCount + ' заказов не указан клиент.</strong><div class="sub">Откройте заказ и назначьте клиента, тогда он появится в отчётах по клиентам.</div></div><button class="btn ghost small" id="showNoClient" type="button">Показать заказы</button></div></div>' : '') +
     clientsBlock(tot) +
     '<div class="card" id="recentCard"><h3>Последние заказы</h3>' + ordersTable(recent) + '</div>';
   bindPeriod(dashPeriod, 'p', () => renderDashboard(true));
+  document.querySelectorAll('.metrics .metric[data-m]').forEach((c) => {
+    const open = () => openMetricDetail(c.getAttribute('data-m'), range, tot);
+    c.onclick = open;
+    c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+  });
   bindOrderRows($('recentCard'));
   fillDashExpiring();
   if ($('toggleClients')) $('toggleClients').onclick = () => { dashAllClients = !dashAllClients; renderDashboard(true); };
@@ -2659,13 +2746,17 @@ function overheadsMonthly(rows, todayStr) {
 // monthly: сумма × доля дней месяца в периоде и в интервале start_month..конец end_month; yearly — то же от суммы/12;
 // once: сумма целиком, если месяц start_month пересекается с периодом.
 function overheadsForPeriod(rows, range, todayStr) {
+  return overheadsParts(rows, range, todayStr).reduce((s, x) => s + x.eur, 0);
+}
+// То же по каждому расходу: сколько вошло в период и из чего (полные месяцы и доли дней).
+function overheadsParts(rows, range, todayStr) {
   const P = (x) => String(x).slice(0, 10).split('-').map(Number);
   const D = (x) => { const a = P(x); return Date.UTC(a[0], a[1] - 1, a[2]); };
   const DAY = 86400000;
   const pTo = D(range && range.to && range.to < todayStr ? range.to : todayStr);
   const pFrom = range && range.from ? D(range.from) : -Infinity;
-  if (pTo < pFrom) return 0;
-  let total = 0;
+  const out = [];
+  if (pTo < pFrom) return out;
   (rows || []).forEach((o) => {
     if (!o.start_month) return;
     const amt = ohEur(o); if (!amt) return;
@@ -2673,7 +2764,7 @@ function overheadsForPeriod(rows, range, todayStr) {
     const start = Date.UTC(sY, sM, 1);
     if (o.frequency === 'once') {
       const end = Date.UTC(sY, sM + 1, 0);
-      if (start <= pTo && end >= pFrom) total += amt;
+      if (start <= pTo && end >= pFrom) out.push({o: o, eur: amt, per: amt, full: 0, partial: []});
       return;
     }
     const per = o.frequency === 'yearly' ? amt / 12 : amt;
@@ -2681,14 +2772,18 @@ function overheadsForPeriod(rows, range, todayStr) {
     if (o.end_month) { const e = P(o.end_month); stop = Math.min(stop, Date.UTC(e[0], e[1], 0)); }
     const first = Math.max(start, pFrom);
     if (stop < first) return;
-    const f = new Date(first);
+    const f = new Date(first), part = {o: o, eur: 0, per: per, full: 0, partial: []};
     for (let y = f.getUTCFullYear(), m = f.getUTCMonth(); Date.UTC(y, m, 1) <= stop; m++) {
       const mS = Date.UTC(y, m, 1), mE = Date.UTC(y, m + 1, 0), dim = new Date(mE).getUTCDate();
       const lo = Math.max(mS, first), hi = Math.min(mE, stop);
-      if (hi >= lo) total += per * (Math.round((hi - lo) / DAY) + 1) / dim;
+      if (hi < lo) continue;
+      const days = Math.round((hi - lo) / DAY) + 1;
+      part.eur += per * days / dim;
+      if (days === dim) part.full++; else part.partial.push({days: days, dim: dim, month: OH_MON[new Date(mS).getUTCMonth()]});
     }
+    if (part.eur) out.push(part);
   });
-  return total;
+  return out;
 }
 function overheadsHtml() {
   const today = todayIso();
