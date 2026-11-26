@@ -52,6 +52,13 @@ button{font-family:inherit}
 .metric{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;display:flex;flex-direction:column;gap:8px}
 .metric .l{font-size:13px;color:var(--muted)}
 .metric .v{font-size:28px;font-weight:600;letter-spacing:-.5px}
+.metric[title]{cursor:help}
+.ohsum{font-size:15px;padding:4px 2px}
+.ohsum strong{font-size:18px}
+.ohtbl tr.ohrow{cursor:pointer}
+.ohtbl tr.ohrow:hover td{background:var(--bg)}
+.ohtbl tr.ended td{color:var(--muted)}
+.ohtbl td.delc{white-space:nowrap;text-align:right}
 .card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .card h3{margin:0;padding:18px 20px;border-bottom:1px solid var(--line);font-size:16px;font-weight:600}
 .scroll{overflow-x:auto}
@@ -564,7 +571,12 @@ function renderDashboard(fresh) {
       '<div class="metric"><div class="l">Доход</div><div class="v">' + eur(inc) + '</div></div>' +
       '<div class="metric"><div class="l">Налоги</div><div class="v">' + eur(tax) + '</div></div>' +
       '<div class="metric"><div class="l">Чистая прибыль</div><div class="v ' + (pr >= 0 ? 'pos' : 'neg') + '">' + eur(pr) + '</div></div>' +
-      '<div class="metric"><div class="l">Маржа</div><div class="v">' + margin.toFixed(1).replace('.', ',') + '%</div></div>' +
+      '<div class="metric" title="Маржа = Чистая прибыль ÷ Доход × 100%. Чистая прибыль здесь уже после налога по заказам. Накладные в неё не входят."><div class="l">Маржа</div><div class="v">' + margin.toFixed(1).replace('.', ',') + '%</div></div>' +
+      (overheads.length ? (() => {
+        const oh = overheadsForPeriod(overheads, range, todayIso()), ebitda = (inc - tot.cost) - oh;
+        return '<div class="metric" title="Накладные расходы компании за период, в евро. Ежемесячные — по доле дней месяца, годовые — 1/12 в месяц, разовые — целиком в своём месяце. Будущие дни не считаются."><div class="l">Накладные за период</div><div class="v">' + eur(Math.round(oh * 100) / 100) + '</div></div>' +
+          '<div class="metric" title="EBITDA = (Доход − Расход по заказам) − Накладные за период. Налог по заказам не вычитается."><div class="l">EBITDA</div><div class="v ' + (ebitda >= 0 ? 'pos' : 'neg') + '">' + eur(Math.round(ebitda * 100) / 100) + '</div></div>';
+      })() : '') +
       '<div class="metric"><div class="l">Рейсов</div><div class="v">' + tot.tripsCount + '</div></div>' +
       '<div class="metric"><div class="l">Сделок</div><div class="v">' + tot.dealsCount + '</div></div>' +
     '</div>' +
@@ -1260,6 +1272,7 @@ async function loadOrders() {
   if (!mr.error) (mr.data || []).forEach((d) => { const m = missOf(d, d.deal_lines); if (m.length) ordersMissing.set(d.id, m); });
   orders = normalizeOrders(r.data, trips);
   ordersLoadedAt = Date.now();
+  await loadOverheads();
 }
 const clientName = (id) => { const c = clients.find((x) => x.id === id); return c ? c.name : ''; };
 const numZ = (v) => { const x = Number(v); return (v == null || v === '' || !isFinite(x)) ? 0 : x; };
@@ -2230,6 +2243,7 @@ async function loadFinance() {
   for (const r of [d, l, p, k]) if (r.error) throw loadErr(r);
   fin = {deals: d.data, lines: l.data, pays: p.data};
   carriers = k.data;
+  await loadOverheads();
 }
 const curSums = (byCur) => Object.entries(byCur).map(([c, v]) => money(v, c)).join(' + ');
 
@@ -2357,7 +2371,7 @@ function lineDelClick(e, onYes) {
     td.querySelector('[data-del-no]').focus();
   } else if (e.target.closest('[data-del-no]')) {
     td.innerHTML = LINE_DEL_BTN; td.querySelector('[data-del]').focus();
-  } else if (e.target.closest('[data-del-yes]')) onYes(td.closest('tr[data-key]').getAttribute('data-key'), td);
+  } else if (e.target.closest('[data-del-yes]')) { const tr = td.closest('tr'); onYes(tr && tr.getAttribute('data-key'), td); }
 }
 // Новая строка: из списка статей (с названием статьи) или пустая «своя».
 function newLineFrom(c) {
@@ -2480,7 +2494,7 @@ const lineBad = (l) => [l.cost_rate, l.sale_rate, l.payable_amount].some((x) => 
 
 /* ----- Финансы ----- */
 let paysFilter = {mode: 'all', from: '', to: '', dir: ''};
-const FIN_TABS = [['#/finance', 'Мы должны'], ['#/finance/in', 'Нам должны'], ['#/finance/payments', 'Платежи']];
+const FIN_TABS = [['#/finance', 'Мы должны'], ['#/finance/in', 'Нам должны'], ['#/finance/payments', 'Платежи'], ['#/finance/overheads', 'Расходы компании']];
 
 async function renderFinance(tab) {
   setNav('finance');
@@ -2492,15 +2506,16 @@ async function renderFinance(tab) {
 }
 function drawFinance(tab) {
   const debts = financeDebts(fin.deals, fin.lines, fin.pays, todayIso(), carrierName, clientName);
-  const cur = FIN_TABS[tab === 'in' ? 1 : tab === 'payments' ? 2 : 0][0];
+  const cur = FIN_TABS[tab === 'in' ? 1 : tab === 'payments' ? 2 : tab === 'overheads' ? 3 : 0][0];
   const head = '<div class="top"><div><h1>Финансы</h1><div class="sub">Суммы в валюте заказа, итоги — в евро по курсу заказа. Черновики не учитываются.</div></div></div>' +
     '<nav class="tabs" aria-label="Разделы финансов">' + FIN_TABS.map(([h, t]) => '<a href="' + h + '"' + (h === cur ? ' class="active" aria-current="page"' : '') + '>' + t + '</a>').join('') + '</nav>';
   let body = '';
   if (tab === 'in') body = owedHtml(debts.owedToUs);
   else if (tab === 'payments') body = paymentsHtml();
+  else if (tab === 'overheads') body = overheadsHtml();
   else body = weOweHtml(debts.weOwe);
   $('view').innerHTML = head + body;
-  if (tab === 'payments') bindPayments(); else bindPayButtons(debts, tab);
+  if (tab === 'payments') bindPayments(); else if (tab === 'overheads') bindOverheads(); else bindPayButtons(debts, tab);
 }
 const summaryHtml = (label, d, count, unit) =>
   '<div class="metrics fin-sum"><div class="metric"><div class="l">' + label + '</div><div class="v">' + eur(d.totalEur) + '</div></div>' +
@@ -2614,6 +2629,149 @@ function bindPayments() {
       try { await loadFinance(); drawFinance('payments'); } catch (e) { showLoadFail($('view'), e, retryAll); }
     };
   });
+}
+
+/* ===== Расходы компании (накладные): таблица overheads ===== */
+const OH_CAT = {services: 'Сервисы', ads: 'Реклама', accounting: 'Бухгалтерия', salary: 'Зарплаты', office: 'Офис', other: 'Прочее'};
+const OH_FREQ = {monthly: 'ежемесячно', yearly: 'раз в год', once: 'разово'};
+const OH_MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+let overheads = [], overheadsErr = '';
+async function loadOverheads() {
+  const r = await db.from('overheads').select('*').order('created_at', {ascending: true});
+  overheads = r.error ? [] : (r.data || []);
+  overheadsErr = r.error ? r.error.message : '';
+}
+const ohMonth = (d) => { if (!d) return ''; const p = String(d).slice(0, 7).split('-'); return OH_MON[Number(p[1]) - 1] + ' ' + p[0]; };
+const ohFx = (o) => (o.currency || 'EUR') === 'EUR' ? 1 : numZ(o.fx_to_eur);
+const ohEur = (o) => numZ(o.amount) * ohFx(o);
+const ohMonthStart = (todayStr) => String(todayStr).slice(0, 7) + '-01';
+// Закончился: месяц окончания раньше текущего месяца.
+const ohEnded = (o, todayStr) => !!o.end_month && String(o.end_month).slice(0, 10) < ohMonthStart(todayStr);
+// «Накладные в месяц»: действующие ежемесячные + годовые / 12, в евро. Разовые не входят.
+function overheadsMonthly(rows, todayStr) {
+  const ms = ohMonthStart(todayStr);
+  return (rows || []).reduce((sum, o) => {
+    if (o.frequency !== 'monthly' && o.frequency !== 'yearly') return sum;
+    if (!o.start_month || String(o.start_month).slice(0, 10) > todayStr || ohEnded(o, todayStr)) return sum;
+    return sum + ohEur(o) / (o.frequency === 'yearly' ? 12 : 1);
+  }, 0);
+}
+// Чистая функция: накладные за период дашборда в евро. range = null — всё время. Конец периода не позже сегодня.
+// monthly: сумма × доля дней месяца в периоде и в интервале start_month..конец end_month; yearly — то же от суммы/12;
+// once: сумма целиком, если месяц start_month пересекается с периодом.
+function overheadsForPeriod(rows, range, todayStr) {
+  const P = (x) => String(x).slice(0, 10).split('-').map(Number);
+  const D = (x) => { const a = P(x); return Date.UTC(a[0], a[1] - 1, a[2]); };
+  const DAY = 86400000;
+  const pTo = D(range && range.to && range.to < todayStr ? range.to : todayStr);
+  const pFrom = range && range.from ? D(range.from) : -Infinity;
+  if (pTo < pFrom) return 0;
+  let total = 0;
+  (rows || []).forEach((o) => {
+    if (!o.start_month) return;
+    const amt = ohEur(o); if (!amt) return;
+    const s = P(o.start_month), sY = s[0], sM = s[1] - 1;
+    const start = Date.UTC(sY, sM, 1);
+    if (o.frequency === 'once') {
+      const end = Date.UTC(sY, sM + 1, 0);
+      if (start <= pTo && end >= pFrom) total += amt;
+      return;
+    }
+    const per = o.frequency === 'yearly' ? amt / 12 : amt;
+    let stop = pTo;
+    if (o.end_month) { const e = P(o.end_month); stop = Math.min(stop, Date.UTC(e[0], e[1], 0)); }
+    const first = Math.max(start, pFrom);
+    if (stop < first) return;
+    const f = new Date(first);
+    for (let y = f.getUTCFullYear(), m = f.getUTCMonth(); Date.UTC(y, m, 1) <= stop; m++) {
+      const mS = Date.UTC(y, m, 1), mE = Date.UTC(y, m + 1, 0), dim = new Date(mE).getUTCDate();
+      const lo = Math.max(mS, first), hi = Math.min(mE, stop);
+      if (hi >= lo) total += per * (Math.round((hi - lo) / DAY) + 1) / dim;
+    }
+  });
+  return total;
+}
+function overheadsHtml() {
+  const today = todayIso();
+  const active = overheads.filter((o) => !ohEnded(o, today)), ended = overheads.filter((o) => ohEnded(o, today));
+  const row = (o, done) => '<tr class="ohrow' + (done ? ' ended' : '') + '" data-oh="' + esc(o.id) + '" title="Нажмите, чтобы изменить">' +
+    '<td style="font-weight:500">' + esc(o.name || '—') + (o.notes ? '<div class="sub">' + esc(o.notes) + '</div>' : '') + '</td>' +
+    '<td>' + esc(OH_CAT[o.category] || OH_CAT.other) + '</td>' +
+    '<td class="r" style="white-space:nowrap">' + money(numZ(o.amount), o.currency || 'EUR') + ((o.currency || 'EUR') !== 'EUR' ? '<span class="eq">≈ ' + eur(Math.round(ohEur(o) * 100) / 100) + '</span>' : '') + '</td>' +
+    '<td>' + esc(OH_FREQ[o.frequency] || o.frequency || '—') + '</td>' +
+    '<td style="white-space:nowrap">' + esc(ohMonth(o.start_month) || '—') + '</td>' +
+    '<td style="white-space:nowrap">' + (o.frequency === 'once' ? '<span class="muted">—</span>' : o.end_month ? esc(ohMonth(o.end_month)) : '<span class="muted">продолжается</span>') + '</td>' +
+    '<td class="delc">' + LINE_DEL_BTN.replace('Удалить строку', 'Удалить расход').replace('Удалить строку', 'Удалить расход') + '</td></tr>';
+  return '<div class="row" style="margin-top:4px"><div class="ohsum">Накладные в месяц: <strong>' + eur(Math.round(overheadsMonthly(overheads, today) * 100) / 100) + '</strong></div>' +
+      '<button class="btn small" id="ohAdd" type="button">+ Добавить</button></div>' +
+    (overheadsErr ? '<div class="err">Расходы компании не загрузились: ' + esc(overheadsErr) + '</div>' : '') +
+    '<div id="ohErr" class="err hidden"></div>' +
+    '<div class="card">' + (!overheads.length ? '<div class="pad muted">Расходов пока нет. Добавьте сервисы, рекламу, бухгалтерию, зарплаты и другие расходы компании.</div>' :
+      '<div class="scroll"><table class="tbl-sm ohtbl"><thead><tr><th>Название</th><th>Категория</th><th class="r">Сумма</th><th>Периодичность</th><th>С месяца</th><th>По месяц</th><th><span class="sr">Удалить</span></th></tr></thead><tbody>' +
+      active.map((o) => row(o, false)).join('') + ended.map((o) => row(o, true)).join('') +
+      '</tbody></table></div>') + '</div>';
+}
+function bindOverheads() {
+  const redraw = async () => { await loadOverheads(); drawFinance('overheads'); };
+  $('ohAdd').onclick = () => openOverheadForm(null, redraw);
+  document.querySelectorAll('tr[data-oh]').forEach((tr) => {
+    tr.addEventListener('click', (e) => {
+      if (e.target.closest('td.delc')) {
+        lineDelClick(e, async (_k, td) => {
+          td.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+          const r = await db.from('overheads').delete().eq('id', tr.getAttribute('data-oh'));
+          if (r.error) { td.innerHTML = LINE_DEL_BTN; const box = $('ohErr'); box.textContent = 'Не удалось удалить: ' + r.error.message; box.classList.remove('hidden'); return; }
+          await redraw();
+        });
+        return;
+      }
+      openOverheadForm(overheads.find((o) => o.id === tr.getAttribute('data-oh')), redraw);
+    });
+  });
+}
+function openOverheadForm(o, done) {
+  const edit = !!o, v = o || {currency: 'EUR', frequency: 'monthly', category: 'other', start_month: ohMonthStart(todayIso())};
+  const val = (x) => x == null ? '' : esc(String(x).replace('.', ','));
+  const opts = (map, sel) => Object.entries(map).map(([k, t]) => '<option value="' + k + '"' + (k === sel ? ' selected' : '') + '>' + t + '</option>').join('');
+  $('modalRoot').innerHTML =
+    '<div class="overlay"><form class="modal" id="ohForm" role="dialog" aria-label="' + (edit ? 'Расход компании' : 'Новый расход компании') + '"><h2>' + (edit ? 'Расход компании' : 'Новый расход компании') + '</h2><div id="ohFormErr" class="err hidden"></div>' +
+    '<div><label for="ohName">Название</label><input id="ohName" value="' + esc(v.name || '') + '" placeholder="Напр. сервис, реклама, бухгалтер" required></div>' +
+    '<div class="f2"><div><label for="ohAmount">Сумма</label><input id="ohAmount" inputmode="decimal" value="' + val(v.amount) + '"></div>' +
+      '<div><label for="ohCur">Валюта</label><select id="ohCur">' + ['EUR', 'USD', 'UAH'].map((c) => '<option value="' + c + '"' + (c === (v.currency || 'EUR') ? ' selected' : '') + '>' + c + ' (' + CUR_SIGN[c] + ')</option>').join('') + '</select></div></div>' +
+    '<div id="ohFxBox"><label for="ohFx">Курс к EUR</label><input id="ohFx" inputmode="decimal" value="' + ((v.currency || 'EUR') === 'EUR' ? '' : val(v.fx_to_eur)) + '" placeholder="напр. 0,86"><div class="sub">Сколько EUR за 1 единицу валюты</div></div>' +
+    '<div class="f2"><div><label for="ohFreq">Периодичность</label><select id="ohFreq">' + opts(OH_FREQ, v.frequency || 'monthly') + '</select></div>' +
+      '<div><label for="ohCat">Категория</label><select id="ohCat">' + opts(OH_CAT, v.category || 'other') + '</select></div></div>' +
+    '<div class="f2"><div><label for="ohStart">Месяц начала</label><input id="ohStart" type="month" value="' + esc(String(v.start_month || '').slice(0, 7)) + '"></div>' +
+      '<div id="ohEndBox"><label for="ohEnd">Месяц окончания</label><input id="ohEnd" type="month" value="' + esc(String(v.end_month || '').slice(0, 7)) + '"><div class="sub">Пусто — продолжается</div></div></div>' +
+    '<div><label for="ohNotes">Заметка</label><input id="ohNotes" value="' + esc(v.notes || '') + '" placeholder="Необязательно"></div>' +
+    '<div class="acts"><button class="btn ghost" type="button" id="ohCancel">Отмена</button><button class="btn" type="submit" id="ohSave">' + (edit ? 'Сохранить' : 'Добавить') + '</button></div></form></div>';
+  const sync = () => {
+    $('ohFxBox').classList.toggle('hidden', $('ohCur').value === 'EUR');
+    $('ohEndBox').classList.toggle('hidden', $('ohFreq').value === 'once');
+  };
+  $('ohCur').onchange = sync; $('ohFreq').onchange = sync; sync();
+  $('ohName').focus();
+  $('ohCancel').onclick = () => { $('modalRoot').innerHTML = ''; };
+  $('ohForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $('ohFormErr'); box.classList.add('hidden');
+    const fail = (m) => { box.textContent = m; box.classList.remove('hidden'); };
+    const name = $('ohName').value.trim(), amount = numOrNull($('ohAmount').value), cur = $('ohCur').value;
+    const fx = cur === 'EUR' ? 1 : numOrNull($('ohFx').value), freq = $('ohFreq').value;
+    const start = $('ohStart').value, end = freq === 'once' ? '' : $('ohEnd').value;
+    if (!name) return fail('Укажите название.');
+    if (amount == null || Number.isNaN(amount) || amount <= 0) return fail('Укажите сумму больше нуля.');
+    if (fx == null || Number.isNaN(fx) || fx <= 0) return fail('Укажите курс к евро: сколько EUR за 1 ' + cur + ', например 0,86.');
+    if (!/^\d{4}-\d{2}$/.test(start)) return fail('Выберите месяц начала.');
+    if (end && end < start) return fail('Месяц окончания раньше месяца начала.');
+    const row = {name: name, amount: amount, currency: cur, fx_to_eur: fx, frequency: freq, category: $('ohCat').value,
+      start_month: start + '-01', end_month: end ? end + '-01' : null, notes: $('ohNotes').value.trim() || null};
+    const btn = $('ohSave'); btn.disabled = true; btn.textContent = 'Сохраняю...';
+    const r = edit ? await db.from('overheads').update(row).eq('id', o.id) : await db.from('overheads').insert(row);
+    if (r.error) { fail('Не удалось сохранить: ' + r.error.message); btn.disabled = false; btn.textContent = edit ? 'Сохранить' : 'Добавить'; return; }
+    $('modalRoot').innerHTML = '';
+    await done();
+  };
 }
 
 /* ===== Перевозчики · СБ: проверки от агента СБ, страховки, документы, оценки рейсов ===== */
@@ -3246,6 +3404,7 @@ function openPage() {
   if (h === '#/finance') return renderFinance('out');
   if (h === '#/finance/in') return renderFinance('in');
   if (h === '#/finance/payments') return renderFinance('payments');
+  if (h === '#/finance/overheads') return renderFinance('overheads');
   return renderDashboard();
 }
 
