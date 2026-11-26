@@ -561,8 +561,25 @@ function clientsBlock(tot) {
     (list.length > CLIENTS_TOP ? '<tr><td colspan="5"><button class="linkbtn" id="toggleClients" type="button">' +
       (dashAllClients ? 'Свернуть до топ-' + CLIENTS_TOP : 'Показать всех (' + list.length + ')') + '</button></td></tr>' : '') +
     (none ? row('<span class="muted">Без клиента</span>', none) : '') +
-    row('Итого', tot, 'total') +
+    row('Итого по заказам', tot, 'total') +
     '</tbody></table></div></div>';
+}
+
+// Налог и чистая прибыль компании за период (чистая функция).
+// С 2026 года: 18% от (доход − расход по заказам − накладные) за период, не меньше нуля.
+// Заказы до 2026 года — с налогом, как он записан в заказе.
+const PROFIT_TAX = 0.18, PROFIT_TAX_FROM = '2026-01-01';
+function companyResult(list, oh) {
+  const isOld = (o) => !!o.start_date && String(o.start_date).slice(0, 10) < PROFIT_TAX_FROM;
+  const sum = (arr, f) => arr.reduce((s, o) => s + f(o), 0);
+  const old = list.filter(isOld), cur = list.filter((o) => !isOld(o));
+  const income = sum(list, (o) => numZ(o.income_eur)), cost = sum(list, (o) => numZ(o.cost_eur));
+  const oldTax = sum(old, (o) => numZ(o.tax_eur));
+  const curGross = sum(cur, (o) => numZ(o.income_eur) - numZ(o.cost_eur));
+  const base = curGross - oh, curTax = PROFIT_TAX * Math.max(0, base), tax = oldTax + curTax;
+  const net = income - cost - oh - tax;
+  return {income: income, cost: cost, oh: oh, oldN: old.length, oldTax: oldTax, curN: cur.length, curGross: curGross, base: base,
+    curTax: curTax, tax: tax, net: net, margin: income > 0 ? net / income : null, ordersTax: sum(list, (o) => numZ(o.tax_eur))};
 }
 
 // Карточка дашборда: нажатие открывает формулу и расчёт за выбранный период.
@@ -577,6 +594,12 @@ function openMetricDetail(key, range, tot) {
   const periodTxt = !range ? 'Всё время' : 'Период: ' + (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…');
   const gross = tot.income - tot.cost;
   const ohParts = overheadsParts(overheads, range, today), oh = ohParts.reduce((s, x) => s + x.eur, 0);
+  const cr = companyResult(list, oh), pc = (x) => (x * 100).toFixed(1).replace('.', ',') + '%';
+  const estNote = range && range.from && range.to && range.from.slice(0, 4) === range.to.slice(0, 4) && range.from.slice(5) === '01-01' && range.to.slice(5) === '12-31' ? '' :
+    '<div class="sub">Налог на прибыль официально считается за квартал или год, за другой период это оценка.</div>';
+  const taxCalc = 'Прибыль до налога: ' + eur2(cr.curGross) + ' − накладные ' + eur2(oh) + ' = ' + eur2(cr.base) + '<br>' +
+    'Налог: 18% × ' + eur2(Math.max(0, cr.base)) + ' = ' + eur2(cr.curTax) + (cr.base < 0 ? ' (прибыли нет — налог 0)' : '') +
+    (cr.oldN ? '<br>+ заказы до 2026 года (' + cr.oldN + '): налог как записан в заказах ' + eur2(cr.oldTax) : '');
   // Список заказов, из которых сложилась цифра: по убыванию значения выбранного поля.
   const orderList = (cols, sortF) => {
     if (!list.length) return '<div class="pad muted">За этот период заказов нет</div>';
@@ -606,15 +629,17 @@ function openMetricDetail(key, range, tot) {
     income: ['Доход', 'Доход = сумма дохода всех заказов за период (рейсы и заказы с расчётом, без черновиков), в евро.',
       '<span class="big">' + eur2(tot.income) + '</span>' + split('income_eur'),
       orderList([['Доход', (o) => eur2(o.income_eur)]], 'income_eur')],
-    tax: ['Налоги', 'Налоги = сумма налога по всем заказам за период. У каждого заказа налог считается от разницы (доход − расход) по его ставке, например 18%. Если разница отрицательная, налог 0.',
-      '<span class="big">' + eur2(tot.tax) + '</span>' + split('tax_eur'),
+    tax: ['Налоги', 'Налоги = 18% × (Доход − Расход по заказам − Накладные) за период. Если получается меньше нуля, налог 0. Накладные уменьшают налог.',
+      taxCalc + '<br>Итого налог: <span class="big">' + eur2(cr.tax) + '</span>' +
+        '<div class="sub">Для сравнения: сумма налогов, как они сейчас записаны в заказах (без накладных): ' + eur2(cr.ordersTax) + '.</div>' + estNote,
       orderList([['Доход', (o) => eur2(o.income_eur)], ['Расход', (o) => eur2(o.cost_eur)], ['Налог', (o) => eur2(o.tax_eur)]], 'tax_eur')],
-    profit: ['Чистая прибыль', 'Чистая прибыль = Доход − Расход − Налоги (по заказам за период).',
-      eur2(tot.income) + ' − ' + eur2(tot.cost) + ' − ' + eur2(tot.tax) + ' = <span class="big ' + (tot.profit >= 0 ? 'pos' : 'neg') + '">' + eur2(tot.profit) + '</span>' +
-        '<div class="sub">Накладные расходы компании сюда не входят — они в карточке «EBITDA».</div>',
+    profit: ['Чистая прибыль', 'Чистая прибыль = Доход − Расход по заказам − Накладные − Налоги.',
+      eur2(cr.income) + ' − ' + eur2(cr.cost) + ' − ' + eur2(oh) + ' − ' + eur2(cr.tax) + ' = <span class="big ' + (cr.net >= 0 ? 'pos' : 'neg') + '">' + eur2(cr.net) + '</span>' +
+        '<div class="sub">Налоги: ' + taxCalc + '</div>' +
+        '<div class="sub">Прибыль в списке ниже — по каждому заказу, без накладных.</div>' + estNote,
       orderList([['Доход', (o) => eur2(o.income_eur)], ['Расход', (o) => eur2(o.cost_eur)], ['Налог', (o) => eur2(o.tax_eur)], ['Прибыль', (o) => '<span class="' + (numZ(o.net_eur) >= 0 ? 'pos' : 'neg') + '">' + eur2(o.net_eur) + '</span>']], 'net_eur')],
-    margin: ['Маржа', 'Маржа = Чистая прибыль ÷ Доход × 100%.',
-      tot.income > 0 ? eur2(tot.profit) + ' ÷ ' + eur2(tot.income) + ' × 100% = <span class="big">' + (tot.profit / tot.income * 100).toFixed(1).replace('.', ',') + '%</span>' : 'Дохода за период нет, маржа 0%.',
+    margin: ['Маржа', 'Маржа = Чистая прибыль ÷ Доход × 100%. Чистая прибыль — уже после накладных и налога.',
+      cr.income > 0 ? eur2(cr.net) + ' ÷ ' + eur2(cr.income) + ' × 100% = <span class="big">' + pc(cr.net / cr.income) + '</span>' : 'Дохода за период нет, маржа 0%.',
       orderList([['Доход', (o) => eur2(o.income_eur)], ['Прибыль', (o) => eur2(o.net_eur)], ['Маржа', (o) => numZ(o.income_eur) ? (numZ(o.net_eur) / numZ(o.income_eur) * 100).toFixed(1).replace('.', ',') + '%' : '—']], 'income_eur')],
     overheads: ['Накладные за период', 'Ежемесячный расход: сумма × доля дней каждого месяца в периоде. Годовой: то же от суммы ÷ 12. Разовый: целиком, если его месяц попадает в период. Всё в евро по курсу расхода; будущие дни не считаются.',
       '<span class="big">' + eur2(oh) + '</span><div class="sub">Список расходов — в «Финансы» → «Расходы компании».</div>', ohTable],
@@ -642,11 +667,13 @@ function renderDashboard(fresh) {
   setNav('home');
   const range = periodRange(dashPeriod);
   const tot = ordersTotals(orders, range, clientName);
-  const inc = tot.income, tax = tot.tax, pr = tot.profit;
+  const oh = overheadsForPeriod(overheads, range, todayIso());
+  const cr = companyResult((orders || []).filter((o) => ORDER_COUNTED.includes(o.status) && inRange(o.start_date, range)), oh);
+  const inc = cr.income, tax = cr.tax, pr = cr.net;
   const margin = inc > 0 ? (pr / inc * 100) : 0;
   const recent = filterOrders(orders, {}, null).slice(0, 8);
   $('view').innerHTML =
-    '<div class="top" id="dashTop"><div><h1>Дашборд</h1><div class="sub">Заказы: рейсы и сделки, без черновиков. Суммы в евро. Чистая прибыль: доход минус расход минус налог. ' + periodNote(range) + '</div></div>' +
+    '<div class="top" id="dashTop"><div><h1>Дашборд</h1><div class="sub">Заказы: рейсы и сделки, без черновиков. Суммы в евро. Чистая прибыль: доход − расход − накладные − налог 18% от прибыли. ' + periodNote(range) + '</div></div>' +
     '<div class="acts"><button class="btn ghost" type="button" data-qi>Быстрый ввод</button><a class="btn" href="#/orders/new" style="text-decoration:none">+ Новый заказ</a></div></div>' +
     periodHtml(dashPeriod, 'p') +
     '<div class="metrics">' +
@@ -654,7 +681,7 @@ function renderDashboard(fresh) {
       mcard('profit', 'Чистая прибыль', eur(pr), pr >= 0 ? 'pos' : 'neg') +
       mcard('margin', 'Маржа', margin.toFixed(1).replace('.', ',') + '%') +
       (overheads.length ? (() => {
-        const oh = overheadsForPeriod(overheads, range, todayIso()), ebitda = (inc - tot.cost) - oh;
+        const ebitda = (inc - cr.cost) - oh;
         return mcard('overheads', 'Накладные за период', eur(Math.round(oh * 100) / 100)) +
           mcard('ebitda', 'EBITDA', eur(Math.round(ebitda * 100) / 100), ebitda >= 0 ? 'pos' : 'neg');
       })() : '') +
@@ -983,7 +1010,7 @@ function openTripForm(t) {
 // Единые статусы всех заказов (и рейсов, и сделок). Черновик в итоги не идёт.
 const DEAL_STATUS = {draft: 'Черновик', active: 'Активный', done: 'Завершён'};
 const BASIS = {fixed: 'Фиксированно', per_mark: 'За бутылку (марки)', per_sticker: 'За бутылку (стикеры)'};
-const TAX_RATES = [0.18, 0.05];
+const TAX_RATES = [0.18];   // с 2026 года только 18% от прибыли; старая ставка заказа показывается, если она уже записана
 const COMPANIES = ['ТОВ TradeWay', 'ФОП Эльнур'];
 const pct = (x) => (x == null || !isFinite(x)) ? '—' : (x * 100).toFixed(1).replace('.', ',') + '%';
 const eurFine = (n) => (n == null || !isFinite(n)) ? '—' : '€' + Number(n).toLocaleString('ru-RU', {minimumFractionDigits: 2, maximumFractionDigits: 4});
