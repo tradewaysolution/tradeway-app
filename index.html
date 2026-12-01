@@ -53,6 +53,16 @@ button{font-family:inherit}
 .metric .l{font-size:13px;color:var(--muted)}
 .metric .v{font-size:28px;font-weight:600;letter-spacing:-.5px}
 .metric[title]{cursor:help}
+.vatck{display:flex;align-items:center;gap:5px;font-size:12px;font-weight:400;color:var(--muted);margin-top:4px;cursor:pointer}
+.vatck input{width:14px;height:14px;margin:0}
+.vathint{font-size:11px;color:var(--muted);margin-top:2px;line-height:1.3}
+.vathint:empty{display:none}
+.lvat{display:block;font-size:10.5px;color:var(--muted);white-space:nowrap}
+.lvat:empty{display:none}
+.vatm tr.vmrow{cursor:pointer}
+.vatm tr.vmrow:hover td{background:var(--bg)}
+.vatm tr.vmsub td{background:var(--bg);font-size:12px}
+.vatm td.delc{white-space:nowrap;text-align:right}
 .metrics .metric[data-m]{cursor:pointer;transition:border-color .15s}
 .metrics .metric[data-m]:hover{border-color:var(--field)}
 .modal.md{max-width:720px}
@@ -137,6 +147,7 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .dfields>.w3{flex:3 1 200px}
 .dfields>.st{flex:1 1 112px}
 .dfields>.fx{flex:2 1 170px}
+.dfields>.vt{flex:2 1 200px}
 .dfields .hint{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.3}
 .eq{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
 .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
@@ -1010,6 +1021,12 @@ function openTripForm(t) {
 // Единые статусы всех заказов (и рейсов, и сделок). Черновик в итоги не идёт.
 const DEAL_STATUS = {draft: 'Черновик', active: 'Активный', done: 'Завершён'};
 const BASIS = {fixed: 'Фиксированно', per_mark: 'За бутылку (марки)', per_sticker: 'За бутылку (стикеры)'};
+// НДС: одна ставка. В базе все суммы без НДС; галочка vat лишь говорит, что на сумму начисляется НДС.
+const VAT_RATE = 0.2;
+const vatGross = (net, on) => on ? net * (1 + VAT_RATE) : net;
+const vatNet = (shown, on) => (shown == null || Number.isNaN(shown)) ? shown : (on ? shown / (1 + VAT_RATE) : shown);
+const vatShow = (net, on) => (net == null || net === '' || Number.isNaN(Number(net))) ? '' : String(on ? Math.round(Number(net) * (1 + VAT_RATE) * 100) / 100 : net);
+const isVat20 = (x) => x != null && Math.abs(Number(x) - VAT_RATE) < 1e-9;
 const TAX_RATES = [0.18];   // с 2026 года только 18% от прибыли; старая ставка заказа показывается, если она уже записана
 const COMPANIES = ['ТОВ TradeWay', 'ФОП Эльнур'];
 const pct = (x) => (x == null || !isFinite(x)) ? '—' : (x * 100).toFixed(1).replace('.', ',') + '%';
@@ -1128,13 +1145,14 @@ async function renderDeal(id, okMsg) {
 }
 
 function dealLineRow(l) {
-  const rate = (f, label) => '<td><input class="num" data-f="' + f + '" inputmode="decimal" value="' + (l[f] == null ? '' : esc(l[f])) + '" placeholder="—" aria-label="' + label + '"></td>';
+  const rate = (f, label) => '<td><input class="num" data-f="' + f + '" inputmode="decimal" value="' + esc(f === 'cost_rate' ? vatShow(l[f], !!l.vat) : (l[f] == null ? '' : l[f])) + '" placeholder="—" aria-label="' + label + '"' + (f === 'cost_rate' ? ' title="Если отмечен НДС — ставка с НДС, как в счёте контрагента"' : '') + '></td>';
   return '<tr data-key="' + esc(l.key) + '">' +
     '<td><input data-f="name" value="' + esc(l.name) + '" placeholder="Название статьи" aria-label="Название статьи"></td>' +
     '<td><select data-f="basis" aria-label="Основа">' + Object.entries(BASIS).map(([k, v]) => '<option value="' + k + '"' + (l.basis === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
     rate('cost_rate', 'Ставка себестоимости') + rate('sale_rate', 'Ставка продажи') +
-    '<td class="r"><span data-c="cost"></span><small class="qhint" data-c="hint"></small></td><td class="r" data-c="sale"></td><td class="r" data-c="diff"></td>' +
+    '<td class="r"><span data-c="cost"></span><small class="lvat" data-c="vat"></small><small class="qhint" data-c="hint"></small></td><td class="r" data-c="sale"></td><td class="r" data-c="diff"></td>' +
     '<td><select class="csel" data-f="carrier_id" aria-label="Контрагент" title="Строки с одним контрагентом объединяются в один счёт к оплате">' + carrierOptions(l.carrier_id) + '</select></td>' +
+    '<td style="text-align:center"><input type="checkbox" data-f="vat"' + (l.vat ? ' checked' : '') + ' aria-label="Расход с НДС 20%" title="Контрагент плательщик НДС: ставка себестоимости введена с НДС 20%"></td>' +
     '<td style="text-align:center"><input type="checkbox" data-f="unconfirmed"' + (l.unconfirmed ? ' checked' : '') + ' aria-label="Не подтверждено" title="Не подтверждено"></td>' +
     '<td class="delc">' + LINE_DEL_BTN + '</td></tr>';
 }
@@ -1164,7 +1182,8 @@ function drawDeal(okMsg) {
         '<div><label for="dStickers" title="Бутылок под стикеры">Бут. под стикеры</label><input id="dStickers" inputmode="numeric" value="' + val(d.qty_stickers) + '"></div>' +
         '<div><label for="dPallets">Палет</label><input id="dPallets" inputmode="numeric" value="' + val(d.pallets) + '"></div>' +
         '<div><label for="dTax">Налог</label><select id="dTax">' + taxOpts.map((t) => '<option value="' + t + '"' + (Number(d.tax_rate) === t ? ' selected' : '') + '>' + pct(t) + '</option>').join('') + '</select></div>' +
-        '<div><label for="dFinal" title="Доход: итоговая цена клиенту без ПДВ. Если пусто, берётся цена по расчёту">Доход, ' + sign + '</label><input id="dFinal" inputmode="decimal" value="' + val(d.final_price) + '"></div>' +
+        '<div class="vt"><label for="dFinal" title="Доход: итоговая цена клиенту без ПДВ. Если пусто, берётся цена по расчёту">Доход, ' + sign + '</label><input id="dFinal" inputmode="decimal" value="' + esc(vatShow(d.final_price, !!d.vat)) + '">' +
+          '<label class="vatck"><input type="checkbox" id="dVat"' + (d.vat ? ' checked' : '') + '> С НДС 20%</label><div class="vathint" id="dVatHint"></div></div>' +
         '<div class="st"><label for="dCur">Валюта</label><select id="dCur">' + curOpts.map((c) => curOption(c, c === cur)).join('') + '</select></div>' +
         fxFieldHtml('dFx', cur, d.fx_to_eur) +
         '<div class="dt"><label for="dStart">Загрузка</label><input id="dStart" type="date" value="' + val(d.start_date) + '"></div>' +
@@ -1175,7 +1194,7 @@ function drawDeal(okMsg) {
           '<div class="w"><label for="dCargoVal" title="Нужна для уровня проверки перевозчика">Стоимость груза, €</label><input id="dCargoVal" inputmode="decimal" value="' + val(d.cargo_value_eur) + '"></div>' : '') +
       '</div></section>' +
       '<section class="card" aria-label="Статьи расчёта"><div class="lines-wrap"><table class="lines"><thead><tr>' +
-        '<th>Статья</th><th>Основа</th><th class="r" title="Ставка себестоимости">Себест./ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Себестоимость</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
+        '<th>Статья</th><th>Основа</th><th class="r" title="Ставка себестоимости">Себест./ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Себестоимость</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Расход с НДС 20%">НДС</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
         '</tr></thead><tbody id="dLines">' + s.lines.map(dealLineRow).join('') + '</tbody></table></div>' +
         '<div class="addrow"><label for="addLine" class="sr">Добавить строку</label><select id="addLine"><option value="">Своя строка</option>' +
           s.catalog.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select>' +
@@ -1198,7 +1217,10 @@ function drawDeal(okMsg) {
   const bindNum = (elId, field) => { $(elId).oninput = (e) => { d[field] = numOrNull(e.target.value); updateDealCalc(); }; };
   $('dTitle').oninput = (e) => { d.title = e.target.value; };
   $('dClient').oninput = (e) => { d.client_name = e.target.value; };
-  bindNum('dMarks', 'qty_marks'); bindNum('dStickers', 'qty_stickers'); bindNum('dPallets', 'pallets'); bindNum('dFinal', 'final_price');
+  bindNum('dMarks', 'qty_marks'); bindNum('dStickers', 'qty_stickers'); bindNum('dPallets', 'pallets');
+  // Доход: при галочке «С НДС» в поле сумма с НДС, в базу — без НДС (полная точность).
+  $('dFinal').oninput = (e) => { d.final_price = vatNet(numOrNull(e.target.value), !!d.vat); updateDealCalc(); };
+  $('dVat').onchange = (e) => { d.vat = e.target.checked; d.final_price = vatNet(numOrNull($('dFinal').value), d.vat); updateDealCalc(); };
   $('dTax').onchange = (e) => { d.tax_rate = Number(e.target.value); updateDealCalc(); };
   $('dStart').onchange = (e) => { d.start_date = e.target.value || null; };
   $('dEnd').onchange = (e) => { d.end_date = e.target.value || null; };
@@ -1282,8 +1304,9 @@ function updateDealCalc() {
   $('dWarn').innerHTML = (res.unconfirmed ? '<div class="warnbox">Есть строки «не подтверждено»: итог может быть неполным.</div>' : '') +
     (cur !== 'EUR' && fxNum === 1 ? '<div class="warnbox">Курс к евро равен 1. Проверьте, что он указан верно.</div>' : '');
   $('dVet').innerHTML = vetBoxHtml(s.lines.map((l) => l.carrier_id), !!s.deal.cargo_excise, s.deal.cargo_value_eur);
-  $('dFinal').placeholder = m(a.price);
-  $('dInv').placeholder = String(Math.round(b.price * 100) / 100).replace('.', ',');
+  $('dFinal').placeholder = m(vatGross(a.price, !!s.deal.vat));
+  $('dInv').placeholder = String(Math.round(vatGross(b.price, !!s.deal.vat) * 100) / 100).replace('.', ',');
+  $('dVatHint').textContent = s.deal.vat ? 'Без НДС: ' + m(b.price) + ', НДС: ' + m(b.price * VAT_RATE) + ', всего: ' + m(b.price * (1 + VAT_RATE)) : '';
   paintLinePay('dLines', s.lines, res.rows);
   updatePayGroups('dPay', s.lines, res.rows, cur);
 }
@@ -1318,7 +1341,7 @@ async function saveDeal(activate) {
     const cid = await findOrCreate('clients', d.client_name);
     const row = {title: title, client_id: cid, qty_marks: d.qty_marks == null ? 0 : d.qty_marks,
       qty_stickers: d.qty_stickers == null ? 0 : d.qty_stickers, pallets: d.pallets,
-      tax_rate: Number(d.tax_rate) || 0, final_price: d.final_price,
+      tax_rate: Number(d.tax_rate) || 0, final_price: d.final_price, vat: !!d.vat,
       start_date: d.start_date || null, end_date: d.end_date || null, company: d.company || null,
       currency: dealCur(d), fx_to_eur: dealCur(d) === 'EUR' ? 1 : Number(d.fx_to_eur),
       client_invoice_amount: d.client_invoice_amount == null ? null : d.client_invoice_amount, client_due_date: d.client_due_date || null,
@@ -1333,7 +1356,7 @@ async function saveDeal(activate) {
       if (r.error) throw r.error;
       s.removed = [];
     }
-    const toDb = (l, i) => ({deal_id: s.id, name: String(l.name).trim(), basis: l.basis, cost_rate: l.cost_rate,
+    const toDb = (l, i) => ({deal_id: s.id, name: String(l.name).trim(), basis: l.basis, cost_rate: l.cost_rate, vat: !!l.vat,
       sale_rate: l.sale_rate, unconfirmed: !!l.unconfirmed, sort: i,
       carrier_id: l.carrier_id || null, invoice_no: String(l.invoice_no || '').trim() || null, due_date: l.due_date || null,
       payable_amount: l.payable_amount == null ? null : l.payable_amount});
@@ -1522,9 +1545,9 @@ async function renderNewOrder() {
 // Сделка и строки, которые будут сохранены; по ним же считаем налог и прибыль в форме.
 function newOrderDeal(s) {
   const deal = {qty_marks: s.services ? s.qty_marks : 0, qty_stickers: s.services ? s.qty_stickers : 0, tax_rate: NEW_ORDER_TAX,
-    final_price: s.services ? null : s.income, currency: s.currency, fx_to_eur: s.fx_to_eur};
+    final_price: s.services ? null : s.income, currency: s.currency, fx_to_eur: s.fx_to_eur, vat: !!s.vat};
   const q = s.quick || {};
-  const lines = s.services ? s.lines : [{name: 'Перевозка', basis: 'fixed', cost_rate: s.cost, sale_rate: s.income, unconfirmed: false,
+  const lines = s.services ? s.lines : [{name: 'Перевозка', basis: 'fixed', cost_rate: s.cost, sale_rate: s.income, unconfirmed: false, vat: !!q.vat,
     carrier_id: q.carrier_id || null, invoice_no: q.invoice_no || null, due_date: q.due_date || null, payable_amount: q.payable_amount == null ? null : q.payable_amount}];
   return {deal: deal, lines: lines};
 }
@@ -1544,8 +1567,10 @@ function drawNewOrder() {
         '<div class="dt"><label for="noEnd">Выгрузка</label><input id="noEnd" type="date" value="' + val(s.end_date) + '"></div>' +
         '<div class="st"><label for="noCur">Валюта</label><select id="noCur">' + Object.keys(CUR_SIGN).map((c) => curOption(c, c === cur)).join('') + '</select></div>' +
         fxFieldHtml('noFx', cur, s.fx_to_eur) +
-        '<div><label for="noIncome">Доход, ' + sign + '</label><input id="noIncome" inputmode="decimal" value="' + val(s.income) + '"' + (s.services ? ' readonly title="Считается из расчёта по услугам"' : '') + '></div>' +
-        '<div><label for="noCost">Затраты, ' + sign + '</label><input id="noCost" inputmode="decimal" value="' + val(s.cost) + '"' + (s.services ? ' readonly title="Считается из расчёта по услугам"' : '') + '></div>' +
+        '<div class="vt"><label for="noIncome">Доход, ' + sign + '</label><input id="noIncome" inputmode="decimal" value="' + esc(vatShow(s.income, !!s.vat)) + '"' + (s.services ? ' readonly title="Считается из расчёта по услугам"' : '') + '>' +
+          '<label class="vatck"><input type="checkbox" id="noVat"' + (s.vat ? ' checked' : '') + '> С НДС 20%</label><div class="vathint" id="noVatHint"></div></div>' +
+        '<div class="vt"><label for="noCost">Затраты, ' + sign + '</label><input id="noCost" inputmode="decimal" value="' + esc(s.services ? vatShow(s.cost, false) : vatShow(s.cost, !!s.quick.vat)) + '"' + (s.services ? ' readonly title="Считается из расчёта по услугам"' : '') + '>' +
+          (s.services ? '' : '<label class="vatck"><input type="checkbox" id="noCostVat"' + (s.quick.vat ? ' checked' : '') + '> С НДС 20%</label><div class="vathint" id="noCostHint"></div>') + '</div>' +
         (vetReady ? '<div class="st"><label for="noExcise">Тип груза</label><select id="noExcise"><option value="0">Обычный</option><option value="1"' + (s.cargo_excise ? ' selected' : '') + '>Акцизный</option></select></div>' +
           '<div class="w"><label for="noCargoVal" title="Нужна для уровня проверки перевозчика">Стоимость груза, €</label><input id="noCargoVal" inputmode="decimal" value="' + val(s.cargo_value_eur) + '"></div>' : '') +
       '</div>' +
@@ -1560,7 +1585,7 @@ function drawNewOrder() {
           '<div><label for="noStickers" title="Бутылок под стикеры">Бут. под стикеры</label><input id="noStickers" inputmode="numeric" value="' + val(s.qty_stickers) + '"></div>' +
         '</div>' +
         '<div class="lines-wrap"><table class="lines"><thead><tr>' +
-          '<th>Статья</th><th>Основа</th><th class="r" title="Ставка затрат">Затраты/ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Затраты</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
+          '<th>Статья</th><th>Основа</th><th class="r" title="Ставка затрат">Затраты/ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Затраты</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Расход с НДС 20%">НДС</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
         '</tr></thead><tbody id="noLines">' + s.lines.map(dealLineRow).join('') + '</tbody></table></div>' +
         '<div class="addrow"><label for="noAdd" class="sr">Добавить строку</label><select id="noAdd"><option value="">Своя строка</option>' +
           s.catalog.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select>' +
@@ -1584,12 +1609,19 @@ function drawNewOrder() {
   $('noCur').onchange = (e) => { s.currency = e.target.value; drawNewOrder(); };
   num('noFx', 'fx_to_eur');
   if (!s.services) {
-    num('noIncome', 'income'); num('noCost', 'cost');
+    $('noIncome').oninput = (e) => { s.income = vatNet(numOrNull(e.target.value), !!s.vat); updateNewOrderCalc(); };
+    $('noCost').oninput = (e) => { s.cost = vatNet(numOrNull(e.target.value), !!s.quick.vat); updateNewOrderCalc(); };
+    $('noCostVat').onchange = (e) => { s.quick.vat = e.target.checked; s.cost = vatNet(numOrNull($('noCost').value), s.quick.vat); updateNewOrderCalc(); };
     const onQuick = (e) => { if (lineInput(e, [s.quick], () => drawNewOrder())) updateNewOrderCalc(); };
     $('noQuick').addEventListener('input', onQuick);
     $('noQuick').addEventListener('change', onQuick);
   }
   num('noInv', 'client_invoice_amount');
+  $('noVat').onchange = (e) => {
+    s.vat = e.target.checked;
+    if (!s.services) s.income = vatNet(numOrNull($('noIncome').value), s.vat);
+    updateNewOrderCalc();
+  };
   $('noDue').onchange = (e) => { s.client_due_date = e.target.value || null; };
   if (vetReady) {
     $('noExcise').onchange = (e) => { s.cargo_excise = e.target.value === '1'; updateNewOrderCalc(); };
@@ -1639,12 +1671,14 @@ function updateNewOrderCalc() {
   const m = (n) => money(n, cur), mEq = (n) => moneyEq(n, x.deal);
   if (s.services) {
     paintLineRows('noLines', s.lines, res.rows, x.deal, cur);
-    $('noIncome').value = Math.round(b.price * 100) / 100;
+    $('noIncome').value = Math.round(vatGross(b.price, !!s.vat) * 100) / 100;
     $('noCost').value = Math.round(b.cost * 100) / 100;
     paintLinePay('noLines', s.lines, res.rows);
     updatePayGroups('noPay', s.lines, res.rows, cur);
   } else paintLinePay('noQuick', [s.quick], res.rows);
-  $('noInv').placeholder = String(Math.round(b.price * 100) / 100).replace('.', ',');
+  $('noInv').placeholder = String(Math.round(vatGross(b.price, !!s.vat) * 100) / 100).replace('.', ',');
+  $('noVatHint').textContent = s.vat ? 'Без НДС: ' + m(b.price) + ', НДС: ' + m(b.price * VAT_RATE) + ', всего: ' + m(b.price * (1 + VAT_RATE)) : '';
+  if ($('noCostHint')) $('noCostHint').textContent = s.quick.vat && s.cost != null ? 'Без НДС: ' + m(s.cost) + ', вх. НДС: ' + m(s.cost * VAT_RATE) : '';
   $('noVet').innerHTML = vetBoxHtml(x.lines.map((l) => l.carrier_id), !!s.cargo_excise, s.cargo_value_eur);
   const row = (label, n, bold) => '<tr><td' + (bold ? ' style="font-weight:600"' : '') + '>' + label + '</td><td class="r' + (bold ? ' ' + (n >= 0 ? 'pos' : 'neg') : '') + '">' + mEq(n) + '</td></tr>';
   $('noTot').innerHTML = row('Доход', b.price) + row('Затраты', b.cost) + row('Разница', b.diff) +
@@ -1693,13 +1727,13 @@ async function saveNewOrder() {
       title: title, client_id: cid, status: 'active', tax_rate: NEW_ORDER_TAX, company: NEW_ORDER_COMPANY,
       start_date: s.start_date || null, end_date: s.end_date || null,
       currency: s.currency, fx_to_eur: s.currency === 'EUR' ? 1 : s.fx_to_eur,
-      final_price: x.deal.final_price, qty_marks: x.deal.qty_marks || 0, qty_stickers: x.deal.qty_stickers || 0,
+      final_price: x.deal.final_price, vat: !!s.vat, qty_marks: x.deal.qty_marks || 0, qty_stickers: x.deal.qty_stickers || 0,
       client_invoice_amount: s.client_invoice_amount == null ? null : s.client_invoice_amount, client_due_date: s.client_due_date || null,
       ...(vetReady ? {cargo_excise: !!s.cargo_excise, cargo_value_eur: s.cargo_value_eur == null ? null : s.cargo_value_eur} : {})
     }).select('id').single();
     if (d.error) throw d.error;
     newId = d.data.id;
-    const ins = await db.from('deal_lines').insert(x.lines.map((l, i) => ({deal_id: newId, name: String(l.name).trim(), basis: l.basis,
+    const ins = await db.from('deal_lines').insert(x.lines.map((l, i) => ({deal_id: newId, name: String(l.name).trim(), basis: l.basis, vat: !!l.vat,
       cost_rate: l.cost_rate, sale_rate: l.sale_rate, unconfirmed: !!l.unconfirmed, sort: i,
       carrier_id: l.carrier_id || null, invoice_no: String(l.invoice_no || '').trim() || null, due_date: l.due_date || null,
       payable_amount: l.payable_amount == null ? null : l.payable_amount})));
@@ -2198,14 +2232,14 @@ async function qiCreate() {
     const d = await db.from('deals').insert({
       title: f.route || QI_NO_ROUTE, client_id: cid, status: 'active', tax_rate: NEW_ORDER_TAX, company: c.company,
       start_date: f.start || null, end_date: f.end || null, currency: cur, fx_to_eur: cur === 'EUR' ? 1 : (fx || 1),
-      final_price: c.income_net, qty_marks: 0, qty_stickers: 0, pallets: f.pallets == null ? null : f.pallets,
+      final_price: c.income_net, vat: isVat20(c.vat_client), qty_marks: 0, qty_stickers: 0, pallets: f.pallets == null ? null : f.pallets,
       notes: qiNotes(p, miss) || null, client_invoice_amount: c.income_gross, client_due_date: c.client_due,
       ...(vetReady ? {cargo_excise: !!f.excise, cargo_value_eur: null} : {})
     }).select('id').single();
     if (d.error) throw d.error;
     newId = d.data.id;
     const ins = await db.from('deal_lines').insert({deal_id: newId, name: 'Перевозка', basis: 'fixed', cost_rate: c.cost_net, sale_rate: c.income_net,
-      unconfirmed: false, sort: 0, carrier_id: kid, invoice_no: null, due_date: c.carrier_due, payable_amount: c.cost_gross});
+      unconfirmed: false, vat: isVat20(c.vat_carrier), sort: 0, carrier_id: kid, invoice_no: null, due_date: c.carrier_due, payable_amount: c.cost_gross});
     if (ins.error) { await db.from('deals').delete().eq('id', newId); throw ins.error; }
     const [cl, k] = await Promise.all([db.from('clients').select('id, name').order('name'), db.from('carriers').select('*').order('name')]);
     if (!cl.error) clients = cl.data;
@@ -2310,7 +2344,7 @@ function financeDebts(dealRows, lineRows, payRows, today, nameOfCarrier, nameOfC
     const res = calcDeal(d, ls), cur = dealCur(d), fx = dealFx(d);
     const bills = new Map();
     ls.forEach((l, i) => {
-      const payable = numOr(l.payable_amount, res.rows[i].cost);
+      const payable = numOr(l.payable_amount, vatGross(res.rows[i].cost, !!l.vat));
       if (!l.carrier_id) { if (payable > 0.005) unassigned++; return; }
       if (!bills.has(l.carrier_id)) bills.set(l.carrier_id, {lines: [], payable: 0, invoice: '', due: null});
       const b = bills.get(l.carrier_id);
@@ -2326,7 +2360,7 @@ function financeDebts(dealRows, lineRows, payRows, today, nameOfCarrier, nameOfC
          payable: b.payable, paid: paid, left: left, leftEur: left * fx, cur: cur, fx: fx,
          due: b.due || null, overdue: !!(b.due && String(b.due).slice(0, 10) < today)});
     });
-    const invoiced = numOr(d.client_invoice_amount, res.billed.price), paidIn = paidDeal.get(d.id) || 0, leftIn = invoiced - paidIn;
+    const invoiced = numOr(d.client_invoice_amount, vatGross(res.billed.price, !!d.vat)), paidIn = paidDeal.get(d.id) || 0, leftIn = invoiced - paidIn;
     if (leftIn > 0.005) {
       const key = d.client_id || '';
       push(group(inn, key, key ? ((nameOfClient && nameOfClient(key)) || 'Без названия') : 'Без клиента'),
@@ -2355,7 +2389,7 @@ async function loadFinance() {
   for (const r of [d, l, p, k]) if (r.error) throw loadErr(r);
   fin = {deals: d.data, lines: l.data, pays: p.data};
   carriers = k.data;
-  await loadOverheads();
+  await Promise.all([loadOverheads(), loadVatPays()]);
 }
 const curSums = (byCur) => Object.entries(byCur).map(([c, v]) => money(v, c)).join(' + ');
 
@@ -2459,7 +2493,13 @@ function lineInput(e, lines, redraw) {
     l.carrier_id = e.target.value || null;
     joinPayGroup(lines, l);
   } else if (f === 'unconfirmed') l.unconfirmed = e.target.checked;
-  else if (f === 'cost_rate' || f === 'sale_rate' || f === 'payable_amount') l[f] = numOrNull(e.target.value);
+  else if (f === 'vat') {
+    l.vat = e.target.checked;
+    const ci = tr.querySelector('[data-f="cost_rate"]');
+    if (ci) l.cost_rate = vatNet(numOrNull(ci.value), l.vat);
+  }
+  else if (f === 'cost_rate') l.cost_rate = vatNet(numOrNull(e.target.value), !!l.vat);
+  else if (f === 'sale_rate' || f === 'payable_amount') l[f] = numOrNull(e.target.value);
   else if (f === 'due_date') l[f] = e.target.value || null;
   else l[f] = e.target.value;
   l.dirty = true;
@@ -2518,6 +2558,8 @@ function paintLineRows(tbodyId, lines, rows, deal, cur) {
     if (!tr) return;
     const r = rows[i];
     tr.querySelector('[data-c="cost"]').textContent = l.cost_rate == null ? '—' : m(r.cost);
+    const vc = tr.querySelector('[data-c="vat"]');
+    if (vc) vc.textContent = l.vat && l.cost_rate != null ? 'вх. НДС ' + m(r.cost * VAT_RATE) : '';
     tr.querySelector('[data-c="sale"]').textContent = l.sale_rate == null ? '—' : m(r.sale);
     const dc = tr.querySelector('[data-c="diff"]');
     dc.textContent = (l.cost_rate == null && l.sale_rate == null) ? '—' : m(r.diff);
@@ -2535,7 +2577,7 @@ function paintLinePay(tbodyId, lines, rows) {
     const expense = r.cost > 0.005 || (l.payable_amount != null && l.payable_amount > 0);
     trs.forEach((tr) => tr.classList.toggle('nocar', expense && !l.carrier_id));
     const p = document.querySelector('#' + tbodyId + ' tr.payrow[data-key="' + l.key + '"] [data-f="payable_amount"]');
-    if (p) p.placeholder = String(Math.round(r.cost * 100) / 100).replace('.', ',');
+    if (p) p.placeholder = String(Math.round(vatGross(r.cost, !!l.vat) * 100) / 100).replace('.', ',');
   });
 }
 // Счета к оплате: строки заказа с одним контрагентом — один счёт (№, срок, «К оплате»).
@@ -2545,10 +2587,12 @@ function payGroups(lines, rows) {
   lines.forEach((l, i) => {
     const r = rows[i] || {cost: 0};
     if (!l.carrier_id) { if (r.cost > 0.005 || (l.payable_amount != null && l.payable_amount > 0)) loose.push(l); return; }
-    if (!groups.has(l.carrier_id)) groups.set(l.carrier_id, {carrier_id: l.carrier_id, lines: [], cost: 0, payable: 0, manual: false, invoice: '', due: null});
+    if (!groups.has(l.carrier_id)) groups.set(l.carrier_id, {carrier_id: l.carrier_id, lines: [], cost: 0, def: 0, vat: 0, payable: 0, manual: false, invoice: '', due: null});
     const g = groups.get(l.carrier_id);
     g.lines.push(l); g.cost += r.cost;
-    g.payable += (l.payable_amount != null && isFinite(l.payable_amount)) ? l.payable_amount : r.cost;
+    const def = vatGross(r.cost, !!l.vat);   // «К оплате» по умолчанию: расход без НДС, а у строки с НДС — × 1,2
+    g.def += def; if (l.vat) g.vat += r.cost * VAT_RATE;
+    g.payable += (l.payable_amount != null && isFinite(l.payable_amount)) ? l.payable_amount : def;
     if (l.payable_amount != null) g.manual = true;
     if (!g.invoice && l.invoice_no) g.invoice = l.invoice_no;
     if (!g.due && l.due_date) g.due = l.due_date;
@@ -2563,20 +2607,20 @@ function updatePayGroups(boxId, lines, rows, cur) {
   if (box.dataset.sig !== sig) {
     box.dataset.sig = sig;
     box.innerHTML = (!pg.groups.length ? '<div class="pad muted" style="padding:12px 14px">Выберите контрагента у строк расхода — строки с одним контрагентом объединятся в один счёт.</div>' :
-      '<div class="scroll"><table class="tbl-sm paytbl"><thead><tr><th>Контрагент</th><th>Статьи</th><th class="r">Расход</th><th>№ счёта</th><th>Срок оплаты</th><th class="r">К оплате</th></tr></thead><tbody>' +
+      '<div class="scroll"><table class="tbl-sm paytbl"><thead><tr><th>Контрагент</th><th>Статьи</th><th class="r">Расход без НДС</th><th>№ счёта</th><th>Срок оплаты</th><th class="r">К оплате</th></tr></thead><tbody>' +
       pg.groups.map((g) => '<tr data-carrier="' + esc(g.carrier_id) + '"><td style="font-weight:500">' + esc(carrierName(g.carrier_id) || '(контрагент не найден)') + '</td>' +
         '<td class="sub">' + g.lines.map((l) => esc(l.name || 'без названия')).join(', ') + '</td>' +
         '<td class="r" data-gc></td>' +
         '<td><input data-g="invoice_no" value="' + esc(g.invoice) + '" placeholder="№ счёта" aria-label="Номер счёта"></td>' +
         '<td><input type="date" data-g="due_date" value="' + esc(g.due || '') + '" aria-label="Срок оплаты"></td>' +
-        '<td class="r"><input class="num" data-g="payable" inputmode="decimal" value="' + (g.manual ? plainNum(g.payable) : '') + '" aria-label="К оплате" title="По умолчанию — расход. Можно изменить, например на сумму с НДС"></td></tr>').join('') +
+        '<td class="r"><input class="num" data-g="payable" inputmode="decimal" value="' + (g.manual ? plainNum(g.payable) : '') + '" aria-label="К оплате" title="По умолчанию — расход, у строк с НДС — с НДС 20%. Можно изменить вручную"></td></tr>').join('') +
       '</tbody></table></div>') +
       (pg.loose.length ? '<div class="warnbox" style="margin:0 14px 12px">Без контрагента, не попадут в долги: ' + pg.loose.map((l) => esc(l.name || 'без названия')).join(', ') + '</div>' : '');
   }
   pg.groups.forEach((g) => {
     const tr = box.querySelector('tr[data-carrier="' + g.carrier_id + '"]'); if (!tr) return;
-    tr.querySelector('[data-gc]').textContent = money(g.cost, cur);
-    tr.querySelector('[data-g="payable"]').placeholder = plainNum(g.cost);
+    tr.querySelector('[data-gc]').innerHTML = esc(money(g.cost, cur)) + (g.vat > 0.005 ? '<span class="lvat">+ НДС ' + esc(money(g.vat, cur)) + '</span>' : '');
+    tr.querySelector('[data-g="payable"]').placeholder = plainNum(g.def);
   });
 }
 function payGroupEdit(e, lines, rowsFn) {
@@ -2606,7 +2650,7 @@ const lineBad = (l) => [l.cost_rate, l.sale_rate, l.payable_amount].some((x) => 
 
 /* ----- Финансы ----- */
 let paysFilter = {mode: 'all', from: '', to: '', dir: ''};
-const FIN_TABS = [['#/finance', 'Мы должны'], ['#/finance/in', 'Нам должны'], ['#/finance/payments', 'Платежи'], ['#/finance/overheads', 'Расходы компании']];
+const FIN_TABS = [['#/finance', 'Мы должны'], ['#/finance/in', 'Нам должны'], ['#/finance/payments', 'Платежи'], ['#/finance/overheads', 'Расходы компании'], ['#/finance/vat', 'НДС']];
 
 async function renderFinance(tab) {
   setNav('finance');
@@ -2618,16 +2662,17 @@ async function renderFinance(tab) {
 }
 function drawFinance(tab) {
   const debts = financeDebts(fin.deals, fin.lines, fin.pays, todayIso(), carrierName, clientName);
-  const cur = FIN_TABS[tab === 'in' ? 1 : tab === 'payments' ? 2 : tab === 'overheads' ? 3 : 0][0];
+  const cur = FIN_TABS[tab === 'in' ? 1 : tab === 'payments' ? 2 : tab === 'overheads' ? 3 : tab === 'vat' ? 4 : 0][0];
   const head = '<div class="top"><div><h1>Финансы</h1><div class="sub">Суммы в валюте заказа, итоги — в евро по курсу заказа. Черновики не учитываются.</div></div></div>' +
     '<nav class="tabs" aria-label="Разделы финансов">' + FIN_TABS.map(([h, t]) => '<a href="' + h + '"' + (h === cur ? ' class="active" aria-current="page"' : '') + '>' + t + '</a>').join('') + '</nav>';
   let body = '';
   if (tab === 'in') body = owedHtml(debts.owedToUs);
   else if (tab === 'payments') body = paymentsHtml();
   else if (tab === 'overheads') body = overheadsHtml();
+  else if (tab === 'vat') body = vatHtml();
   else body = weOweHtml(debts.weOwe);
   $('view').innerHTML = head + body;
-  if (tab === 'payments') bindPayments(); else if (tab === 'overheads') bindOverheads(); else bindPayButtons(debts, tab);
+  if (tab === 'payments') bindPayments(); else if (tab === 'overheads') bindOverheads(); else if (tab === 'vat') bindVat(); else bindPayButtons(debts, tab);
 }
 const summaryHtml = (label, d, count, unit) =>
   '<div class="metrics fin-sum"><div class="metric"><div class="l">' + label + '</div><div class="v">' + eur(d.totalEur) + '</div></div>' +
@@ -2741,6 +2786,112 @@ function bindPayments() {
       try { await loadFinance(); drawFinance('payments'); } catch (e) { showLoadFail($('view'), e, retryAll); }
     };
   });
+}
+
+/* ===== НДС: исходящий по заказам с галочкой, входящий по строкам расхода с галочкой, уплаты — таблица vat_payments ===== */
+let vatPays = [], vatPaysErr = '', vatOpen = new Set();
+async function loadVatPays() {
+  const r = await db.from('vat_payments').select('*').order('paid_at', {ascending: false});
+  vatPays = r.error ? [] : (r.data || []);
+  vatPaysErr = r.error ? r.error.message : '';
+}
+const vatMonthKey = (d) => d ? String(d).slice(0, 7) : '';
+// Чистая функция: НДС по месяцам (только UAH), остальные валюты отдельно. Суммы в базе без НДС.
+function vatReport(deals, lines, pays) {
+  const linesBy = new Map();
+  (lines || []).forEach((l) => { if (!linesBy.has(l.deal_id)) linesBy.set(l.deal_id, []); linesBy.get(l.deal_id).push(l); });
+  const months = new Map(), other = {};
+  const month = (k) => { if (!months.has(k)) months.set(k, {key: k, out: 0, inn: 0, paid: 0, deals: []}); return months.get(k); };
+  (deals || []).filter((d) => FIN_STATUSES.includes(normStatus(d.status))).forEach((d) => {
+    const ls = (linesBy.get(d.id) || []).slice().sort((a, b) => (a.sort || 0) - (b.sort || 0));
+    if (!d.vat && !ls.some((l) => l.vat)) return;
+    const res = calcDeal(d, ls);
+    const out = d.vat ? res.billed.price * VAT_RATE : 0;
+    const inn = ls.reduce((s, l, i) => s + (l.vat ? res.rows[i].cost * VAT_RATE : 0), 0);
+    const cur = dealCur(d);
+    if (cur !== 'UAH') { const o = other[cur] || (other[cur] = {out: 0, inn: 0}); o.out += out; o.inn += inn; return; }
+    const m = month(vatMonthKey(d.start_date));
+    m.out += out; m.inn += inn; m.deals.push({deal: d, out: out, inn: inn});
+  });
+  (pays || []).forEach((p) => { month(vatMonthKey(p.period_month)).paid += numZ(p.amount); });
+  const list = Array.from(months.values()).map((m) => Object.assign(m, {diff: m.out - m.inn, left: m.out - m.inn - m.paid}))
+    .sort((a, b) => !a.key ? 1 : !b.key ? -1 : (a.key < b.key ? 1 : -1));
+  const total = list.reduce((s, m) => s + m.left, 0);
+  return {months: list, other: other, total: total};
+}
+const vatMonthName = (k) => { if (!k) return 'Без даты'; const p = k.split('-'); return ['Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь', 'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь'][Number(p[1]) - 1] + ' ' + p[0]; };
+const uah = (n) => money(Math.round(n * 100) / 100, 'UAH');
+function vatHtml() {
+  const r = vatReport(fin.deals, fin.lines, vatPays);
+  const diffCell = (x) => '<td class="r ' + (x > 0.005 ? '' : x < -0.005 ? 'pos' : '') + '">' + uah(x) + (x < -0.005 ? '<span class="eq">к возмещению</span>' : '') + '</td>';
+  const otherTxt = Object.entries(r.other).map(([c, v]) => c + ': исходящий ' + money(Math.round(v.out * 100) / 100, c) + ', входящий ' + money(Math.round(v.inn * 100) / 100, c)).join('; ');
+  return '<div class="row" style="margin-top:4px"><div class="ohsum">' + (r.total >= -0.005 ? 'К уплате государству: <strong>' + uah(Math.max(0, r.total)) + '</strong>' : 'К возмещению: <strong class="pos">' + uah(-r.total) + '</strong>') + '</div>' +
+      '<button class="btn small" id="vatPayBtn" type="button"' + (r.months.some((m) => m.key) ? '' : ' disabled') + '>Отметить уплату НДС</button></div>' +
+    (vatPaysErr ? '<div class="err">Уплаты НДС не загрузились: ' + esc(vatPaysErr) + '</div>' : '') +
+    '<div id="vatErr" class="err hidden"></div>' +
+    '<div class="card">' + (!r.months.length ? '<div class="pad muted">Заказов с НДС в гривне пока нет. Отметьте «С НДС 20%» у дохода или «НДС» у строки расхода в заказе.</div>' :
+      '<div class="scroll"><table class="tbl-sm vatm"><thead><tr><th>Месяц</th><th class="r">Исходящий</th><th class="r">Входящий</th><th class="r">Разница</th><th class="r">Уплачено</th><th class="r">Остаток</th></tr></thead><tbody>' +
+      r.months.map((m) => {
+        const open = vatOpen.has(m.key);
+        return '<tr class="vmrow" data-vm="' + esc(m.key) + '" title="Показать заказы месяца"><td style="font-weight:500;white-space:nowrap">' + (open ? '▾ ' : '▸ ') + esc(vatMonthName(m.key)) + '</td>' +
+          '<td class="r">' + uah(m.out) + '</td><td class="r">' + uah(m.inn) + '</td>' + diffCell(m.diff) +
+          '<td class="r">' + (m.paid ? uah(m.paid) : '—') + '</td><td class="r" style="font-weight:600">' + uah(m.left) + '</td></tr>' +
+          (open ? (m.deals.length ? m.deals.map((x) => '<tr class="vmsub"><td colspan="1"><a href="#/deal/' + esc(x.deal.id) + '">' + esc(x.deal.title || 'Без названия') + '</a>' +
+              '<div class="sub">' + esc([fdate(x.deal.start_date), clientName(x.deal.client_id)].filter((v) => v && v !== '—').join(' · ')) + '</div></td>' +
+              '<td class="r">' + uah(x.out) + '</td><td class="r">' + uah(x.inn) + '</td><td class="r">' + uah(x.out - x.inn) + '</td><td></td><td></td></tr>').join('')
+            : '<tr class="vmsub"><td colspan="6" class="muted">Заказов нет, только уплата</td></tr>') : '');
+      }).join('') + '</tbody></table></div>') + '</div>' +
+    (otherTxt ? '<div class="sub" style="padding:0 2px">НДС в другой валюте (в таблицу не входит): ' + esc(otherTxt) + '</div>' : '') +
+    '<div class="card"><h3 class="sm">Уплаты НДС</h3>' + (!vatPays.length ? '<div class="pad muted">Уплат пока нет</div>' :
+      '<div class="scroll"><table class="tbl-sm vatm"><thead><tr><th>Дата</th><th>За месяц</th><th class="r">Сумма</th><th>Заметка</th><th><span class="sr">Удалить</span></th></tr></thead><tbody>' +
+      vatPays.map((p) => '<tr data-vp="' + esc(p.id) + '"><td style="white-space:nowrap">' + fdate(p.paid_at) + '</td><td>' + esc(vatMonthName(vatMonthKey(p.period_month))) + '</td>' +
+        '<td class="r">' + money(numZ(p.amount), p.currency || 'UAH') + '</td><td>' + esc(p.note || '') + '</td>' +
+        '<td class="delc">' + LINE_DEL_BTN.replace(/Удалить строку/g, 'Удалить уплату') + '</td></tr>').join('') +
+      '</tbody></table></div>') + '</div>';
+}
+function bindVat() {
+  const redraw = async () => { await loadVatPays(); drawFinance('vat'); };
+  document.querySelectorAll('tr[data-vm]').forEach((tr) => {
+    tr.onclick = () => { const k = tr.getAttribute('data-vm'); if (vatOpen.has(k)) vatOpen.delete(k); else vatOpen.add(k); drawFinance('vat'); };
+  });
+  document.querySelectorAll('tr[data-vp]').forEach((tr) => {
+    tr.addEventListener('click', (e) => lineDelClick(e, async (_k, td) => {
+      td.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+      const r = await db.from('vat_payments').delete().eq('id', tr.getAttribute('data-vp'));
+      if (r.error) { td.innerHTML = LINE_DEL_BTN; const box = $('vatErr'); box.textContent = 'Не удалось удалить: ' + r.error.message; box.classList.remove('hidden'); return; }
+      await redraw();
+    }));
+  });
+  if ($('vatPayBtn')) $('vatPayBtn').onclick = () => openVatPayForm(redraw);
+}
+function openVatPayForm(done) {
+  const months = vatReport(fin.deals, fin.lines, vatPays).months.filter((m) => m.key);
+  const first = months.find((m) => m.left > 0.005) || months[0];
+  const amt = (m) => m && m.left > 0.005 ? String(Math.round(m.left * 100) / 100).replace('.', ',') : '';
+  $('modalRoot').innerHTML =
+    '<div class="overlay"><form class="modal" id="vpForm" role="dialog" aria-label="Уплата НДС"><h2>Уплата НДС</h2><div id="vpErr" class="err hidden"></div>' +
+    '<div><label for="vpMonth">За какой месяц</label><select id="vpMonth">' + months.map((m) => '<option value="' + esc(m.key) + '"' + (m === first ? ' selected' : '') + '>' + esc(vatMonthName(m.key)) + ' — остаток ' + esc(uah(m.left)) + '</option>').join('') + '</select></div>' +
+    '<div class="f2"><div><label for="vpAmount">Сумма, ₴</label><input id="vpAmount" inputmode="decimal" value="' + esc(amt(first)) + '"></div>' +
+      '<div><label for="vpDate">Дата уплаты</label><input id="vpDate" type="date" value="' + todayIso() + '"></div></div>' +
+    '<div><label for="vpNote">Заметка</label><input id="vpNote" placeholder="Необязательно"></div>' +
+    '<div class="acts"><button class="btn ghost" type="button" id="vpCancel">Отмена</button><button class="btn" type="submit" id="vpSave">Сохранить</button></div></form></div>';
+  $('vpMonth').onchange = (e) => { $('vpAmount').value = amt(months.find((m) => m.key === e.target.value)); };
+  $('vpCancel').onclick = () => { $('modalRoot').innerHTML = ''; };
+  $('vpAmount').focus();
+  $('vpForm').onsubmit = async (e) => {
+    e.preventDefault();
+    const box = $('vpErr'), fail = (m) => { box.textContent = m; box.classList.remove('hidden'); };
+    box.classList.add('hidden');
+    const amount = numOrNull($('vpAmount').value), date = $('vpDate').value;
+    if (!$('vpMonth').value) return fail('Выберите месяц.');
+    if (amount == null || Number.isNaN(amount) || amount <= 0) return fail('Укажите сумму больше нуля.');
+    if (!date) return fail('Укажите дату уплаты.');
+    const btn = $('vpSave'); btn.disabled = true; btn.textContent = 'Сохраняю...';
+    const r = await db.from('vat_payments').insert({period_month: $('vpMonth').value + '-01', amount: amount, currency: 'UAH', paid_at: date, note: $('vpNote').value.trim() || null});
+    if (r.error) { fail('Не удалось сохранить: ' + r.error.message); btn.disabled = false; btn.textContent = 'Сохранить'; return; }
+    $('modalRoot').innerHTML = '';
+    await done();
+  };
 }
 
 /* ===== Расходы компании (накладные): таблица overheads ===== */
@@ -3525,6 +3676,7 @@ function openPage() {
   if (h === '#/finance/in') return renderFinance('in');
   if (h === '#/finance/payments') return renderFinance('payments');
   if (h === '#/finance/overheads') return renderFinance('overheads');
+  if (h === '#/finance/vat') return renderFinance('vat');
   return renderDashboard();
 }
 
