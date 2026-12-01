@@ -150,6 +150,10 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .dfields>.vt{flex:2 1 200px}
 .dfields .hint{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.3}
 .eq{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
+.eq.bad{color:#B42318;font-weight:600}
+.dfields .hint.bad{color:#B42318;font-weight:600}
+input.bad{border-color:#D92D20;box-shadow:0 0 0 1px #D92D20}
+.totwarn{margin:0 14px 14px;font-weight:600}
 .filters{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px}
 .filters>div{flex:0 1 200px;min-width:140px}
 .filters label{font-size:12px;color:var(--muted);margin-bottom:3px;display:block}
@@ -453,10 +457,17 @@ function fxFieldHtml(id, cur, value) {
     '<input id="' + id + '" inputmode="decimal" value="' + (value == null ? '' : esc(value)) + '" placeholder="' + (FX_PLACEHOLDER[cur] || 'курс') + '" title="' + hint + '" aria-describedby="' + id + 'Hint">' +
     '<div class="hint" id="' + id + 'Hint">' + hint + '</div></div>';
 }
-// Сумма в валюте сделки, а для не-EUR рядом мелко эквивалент в евро.
+// Курс не задан: валюта не EUR, а курс пуст, не число или равен 1. Тогда суммы в евро недостоверны.
+function fxMissing(d) {
+  if (dealCur(d) === 'EUR') return false;
+  const x = Number(d.fx_to_eur);
+  return d.fx_to_eur == null || d.fx_to_eur === '' || !isFinite(x) || x <= 0 || x === 1;
+}
+// Сумма в валюте сделки, а для не-EUR рядом мелко эквивалент в евро (или «курс не задан»).
 function moneyEq(n, d) {
   const cur = dealCur(d);
   if (cur === 'EUR' || n == null || !isFinite(n)) return money(n, cur);
+  if (fxMissing(d)) return money(n, cur) + ' <span class="eq bad">курс не задан</span>';
   return money(n, cur) + ' <span class="eq">≈ ' + money(n * dealFx(d), 'EUR') + '</span>';
 }
 
@@ -1144,8 +1155,11 @@ async function renderDeal(id, okMsg) {
   drawDeal(okMsg);
 }
 
-function dealLineRow(l) {
-  const rate = (f, label) => '<td><input class="num" data-f="' + f + '" inputmode="decimal" value="' + esc(f === 'cost_rate' ? vatShow(l[f], !!l.vat) : (l[f] == null ? '' : l[f])) + '" placeholder="—" aria-label="' + label + '"' + (f === 'cost_rate' ? ' title="Если отмечен НДС — ставка с НДС, как в счёте контрагента"' : '') + '></td>';
+// saleVat: у заказа отмечено «С НДС 20%» — ставка продажи в поле с НДС, в базе без НДС.
+function dealLineRow(l, saleVat) {
+  const shown = (f) => f === 'cost_rate' ? vatShow(l[f], !!l.vat) : vatShow(l[f], saleVat === true);
+  const tip = {cost_rate: ' title="Если отмечен НДС — ставка с НДС, как в счёте контрагента"', sale_rate: saleVat === true ? ' title="Заказ с НДС 20%: ставка продажи с НДС"' : ''};
+  const rate = (f, label) => '<td><input class="num" data-f="' + f + '" inputmode="decimal" value="' + esc(shown(f)) + '" placeholder="—" aria-label="' + label + '"' + tip[f] + '></td>';
   return '<tr data-key="' + esc(l.key) + '">' +
     '<td><input data-f="name" value="' + esc(l.name) + '" placeholder="Название статьи" aria-label="Название статьи"></td>' +
     '<td><select data-f="basis" aria-label="Основа">' + Object.entries(BASIS).map(([k, v]) => '<option value="' + k + '"' + (l.basis === k ? ' selected' : '') + '>' + v + '</option>').join('') + '</select></td>' +
@@ -1195,7 +1209,7 @@ function drawDeal(okMsg) {
       '</div></section>' +
       '<section class="card" aria-label="Статьи расчёта"><div class="lines-wrap"><table class="lines"><thead><tr>' +
         '<th>Статья</th><th>Основа</th><th class="r" title="Ставка себестоимости">Себест./ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Себестоимость</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Расход с НДС 20%">НДС</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
-        '</tr></thead><tbody id="dLines">' + s.lines.map(dealLineRow).join('') + '</tbody></table></div>' +
+        '</tr></thead><tbody id="dLines">' + s.lines.map((l) => dealLineRow(l, !!d.vat)).join('') + '</tbody></table></div>' +
         '<div class="addrow"><label for="addLine" class="sr">Добавить строку</label><select id="addLine"><option value="">Своя строка</option>' +
           s.catalog.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select>' +
           '<button class="btn small" id="addLineBtn" type="button">+ Добавить строку</button></div><div class="dupnote" id="addDup" role="status"></div>' +
@@ -1204,7 +1218,7 @@ function drawDeal(okMsg) {
       '<section class="card" aria-label="Заметки"><h3 class="sm">Заметки</h3><div class="pad" style="padding:10px 14px 14px"><textarea id="dNotes" rows="6" placeholder="Груз, авто, водитель, номера документов">' + val(d.notes) + '</textarea></div></section>' +
       '<section class="card" aria-label="Документы рейса"><h3 class="sm">Документы рейса</h3><div id="dDocs"></div></section>' +
     '</div><aside class="deal-side">' +
-      '<div class="card"><h3 class="sm">Итог</h3><div class="scroll"><table class="tot"><thead><tr><th></th><th class="r">По расчёту</th><th class="r">Выставлено</th></tr></thead><tbody id="dTot"></tbody></table></div></div>' +
+      '<div class="card"><h3 class="sm">Итог</h3><div class="scroll"><table class="tot"><thead><tr><th></th><th class="r">По расчёту</th><th class="r">Выставлено</th></tr></thead><tbody id="dTot"></tbody></table></div><div id="dTotWarn"></div></div>' +
       '<div class="card"><h3 class="sm">Оплата клиента</h3><div class="cpay">' +
         '<div><label for="dInv" title="Если пусто — равно итоговой цене">Выставлено клиенту, ' + sign + '</label><input id="dInv" inputmode="decimal" value="' + val(d.client_invoice_amount) + '"></div>' +
         '<div><label for="dDue">Срок оплаты</label><input id="dDue" type="date" value="' + val(d.client_due_date) + '"></div>' +
@@ -1220,7 +1234,7 @@ function drawDeal(okMsg) {
   bindNum('dMarks', 'qty_marks'); bindNum('dStickers', 'qty_stickers'); bindNum('dPallets', 'pallets');
   // Доход: при галочке «С НДС» в поле сумма с НДС, в базу — без НДС (полная точность).
   $('dFinal').oninput = (e) => { d.final_price = vatNet(numOrNull(e.target.value), !!d.vat); updateDealCalc(); };
-  $('dVat').onchange = (e) => { d.vat = e.target.checked; d.final_price = vatNet(numOrNull($('dFinal').value), d.vat); updateDealCalc(); };
+  $('dVat').onchange = (e) => { d.vat = e.target.checked; d.final_price = vatNet(numOrNull($('dFinal').value), d.vat); resaleVat('dLines', s.lines, d.vat); updateDealCalc(); };
   $('dTax').onchange = (e) => { d.tax_rate = Number(e.target.value); updateDealCalc(); };
   $('dStart').onchange = (e) => { d.start_date = e.target.value || null; };
   $('dEnd').onchange = (e) => { d.end_date = e.target.value || null; };
@@ -1239,7 +1253,7 @@ function drawDeal(okMsg) {
     bindNum('dCargoVal', 'cargo_value_eur');
   }
 
-  const onLine = (e) => { if (lineInput(e, s.lines, () => drawDeal())) updateDealCalc(); };
+  const onLine = (e) => { if (lineInput(e, s.lines, () => drawDeal(), !!d.vat)) updateDealCalc(); };
   const onPay = (e) => { if (payGroupEdit(e, s.lines, () => calcDeal(s.deal, s.lines).rows)) updateDealCalc(); };
   $('dPay').addEventListener('input', onPay);
   $('dPay').addEventListener('change', onPay);
@@ -1268,7 +1282,7 @@ function drawDeal(okMsg) {
     lineDupNote('addDup', s.lines, c, true);
     const l = newLineFrom(c);
     s.lines.push(l); joinPayGroup(s.lines, l);
-    $('dLines').insertAdjacentHTML('beforeend', dealLineRow(l));
+    $('dLines').insertAdjacentHTML('beforeend', dealLineRow(l, !!d.vat));
     updateDealCalc();
     if (!c) $('dLines').querySelector('tr[data-key="' + l.key + '"] [data-f="name"]').focus();
   };
@@ -1300,9 +1314,22 @@ function updateDealCalc() {
     line('Цена', 'price', mEq) + line('Себестоимость', 'cost', mEq) + line('Разница', 'diff', mEq) +
     line('Налог (' + pct(Number(s.deal.tax_rate) || 0) + ')', 'tax', mEq) + line('Прибыль', 'profit', mEq, true) +
     line('Маржа', 'margin', pct) + line('Цена за бутылку (марки)', 'perMark', mFine);
-  const fxNum = Number(s.deal.fx_to_eur);
-  $('dWarn').innerHTML = (res.unconfirmed ? '<div class="warnbox">Есть строки «не подтверждено»: итог может быть неполным.</div>' : '') +
-    (cur !== 'EUR' && fxNum === 1 ? '<div class="warnbox">Курс к евро равен 1. Проверьте, что он указан верно.</div>' : '');
+  $('dWarn').innerHTML = res.unconfirmed ? '<div class="warnbox">Есть строки «не подтверждено»: итог может быть неполным.</div>' : '';
+  // Продажа по строкам против цены заказа (сравниваем в том виде, как вводили: с НДС, если галочка стоит).
+  const hasSale = s.lines.some((l) => l.sale_rate != null && !Number.isNaN(l.sale_rate));
+  const shownP = (n) => m(vatGross(n, !!s.deal.vat));
+  const mismatch = hasSale && Math.abs(vatGross(a.price, !!s.deal.vat) - vatGross(b.price, !!s.deal.vat)) > 0.01;
+  const fxBad = fxMissing(s.deal);
+  $('dTotWarn').innerHTML =
+    (mismatch ? '<div class="warnbox totwarn">Продажа по строкам (' + esc(shownP(a.price)) + ') не сходится с ценой заказа (' + esc(shownP(b.price)) + ')</div>' : '') +
+    (fxBad ? '<div class="err totwarn">Курс к EUR не задан (' + (s.deal.fx_to_eur == null || s.deal.fx_to_eur === '' ? 'пусто' : 'равен 1') + '): суммы в евро не считаются.</div>' : '');
+  const fh = $('dFxHint');
+  if (fh) {
+    if (fh.dataset.def == null) fh.dataset.def = fh.textContent;
+    fh.textContent = fxBad ? 'Курс не задан: укажите, сколько EUR за 1 ' + cur + ' (курс НБУ на дату загрузки)' : fh.dataset.def;
+    fh.classList.toggle('bad', fxBad);
+    $('dFx').classList.toggle('bad', fxBad);
+  }
   $('dVet').innerHTML = vetBoxHtml(s.lines.map((l) => l.carrier_id), !!s.deal.cargo_excise, s.deal.cargo_value_eur);
   $('dFinal').placeholder = m(vatGross(a.price, !!s.deal.vat));
   $('dInv').placeholder = String(Math.round(vatGross(b.price, !!s.deal.vat) * 100) / 100).replace('.', ',');
@@ -1586,7 +1613,7 @@ function drawNewOrder() {
         '</div>' +
         '<div class="lines-wrap"><table class="lines"><thead><tr>' +
           '<th>Статья</th><th>Основа</th><th class="r" title="Ставка затрат">Затраты/ед., ' + sign + '</th><th class="r" title="Ставка продажи">Продажа/ед., ' + sign + '</th><th class="r">Затраты</th><th class="r">Продажа</th><th class="r">Разница</th><th>Контрагент</th><th title="Расход с НДС 20%">НДС</th><th title="Не подтверждено">Не подтв.</th><th><span class="sr">Удалить</span></th>' +
-        '</tr></thead><tbody id="noLines">' + s.lines.map(dealLineRow).join('') + '</tbody></table></div>' +
+        '</tr></thead><tbody id="noLines">' + s.lines.map((l) => dealLineRow(l, !!s.vat)).join('') + '</tbody></table></div>' +
         '<div class="addrow"><label for="noAdd" class="sr">Добавить строку</label><select id="noAdd"><option value="">Своя строка</option>' +
           s.catalog.map((c) => '<option value="' + esc(c.id) + '">' + esc(c.name) + '</option>').join('') + '</select>' +
           '<button class="btn small" id="noAddBtn" type="button">+ Добавить строку</button></div><div class="dupnote" id="noAddDup" role="status"></div>' +
@@ -1620,6 +1647,7 @@ function drawNewOrder() {
   $('noVat').onchange = (e) => {
     s.vat = e.target.checked;
     if (!s.services) s.income = vatNet(numOrNull($('noIncome').value), s.vat);
+    else resaleVat('noLines', s.lines, s.vat);
     updateNewOrderCalc();
   };
   $('noDue').onchange = (e) => { s.client_due_date = e.target.value || null; };
@@ -1640,7 +1668,7 @@ function drawNewOrder() {
   };
   if (s.services) {
     num('noMarks', 'qty_marks'); num('noStickers', 'qty_stickers');
-    const onLine = (e) => { if (lineInput(e, s.lines, () => drawNewOrder())) updateNewOrderCalc(); };
+    const onLine = (e) => { if (lineInput(e, s.lines, () => drawNewOrder(), !!s.vat)) updateNewOrderCalc(); };
     const onPay = (e) => { if (payGroupEdit(e, s.lines, () => calcDeal(newOrderDeal(s).deal, s.lines).rows)) updateNewOrderCalc(); };
     $('noPay').addEventListener('input', onPay);
     $('noPay').addEventListener('change', onPay);
@@ -1657,7 +1685,7 @@ function drawNewOrder() {
       lineDupNote('noAddDup', s.lines, c, true);
       const l = newLineFrom(c);
       s.lines.push(l); joinPayGroup(s.lines, l);
-      $('noLines').insertAdjacentHTML('beforeend', dealLineRow(l));
+      $('noLines').insertAdjacentHTML('beforeend', dealLineRow(l, !!s.vat));
       updateNewOrderCalc();
       if (!c) $('noLines').querySelector('tr[data-key="' + l.key + '"] [data-f="name"]').focus();
     };
@@ -2478,7 +2506,8 @@ function linePayRow(l) {
     '<span class="nocar-hint">не попадёт в долги</span></div></td></tr>';
 }
 // Общая обработка ввода в строках. Возвращает строку, если она изменилась.
-function lineInput(e, lines, redraw) {
+// saleVat: заказ с НДС — введённая ставка продажи с НДС, храним без НДС.
+function lineInput(e, lines, redraw, saleVat) {
   const tr = e.target.closest('tr[data-key]'), f = e.target.getAttribute('data-f');
   if (!tr || !f) return null;
   const l = lines.find((x) => x.key === tr.getAttribute('data-key'));
@@ -2499,7 +2528,8 @@ function lineInput(e, lines, redraw) {
     if (ci) l.cost_rate = vatNet(numOrNull(ci.value), l.vat);
   }
   else if (f === 'cost_rate') l.cost_rate = vatNet(numOrNull(e.target.value), !!l.vat);
-  else if (f === 'sale_rate' || f === 'payable_amount') l[f] = numOrNull(e.target.value);
+  else if (f === 'sale_rate') l.sale_rate = vatNet(numOrNull(e.target.value), saleVat === true);
+  else if (f === 'payable_amount') l[f] = numOrNull(e.target.value);
   else if (f === 'due_date') l[f] = e.target.value || null;
   else l[f] = e.target.value;
   l.dirty = true;
@@ -2524,6 +2554,17 @@ function lineDelClick(e, onYes) {
   } else if (e.target.closest('[data-del-no]')) {
     td.innerHTML = LINE_DEL_BTN; td.querySelector('[data-del]').focus();
   } else if (e.target.closest('[data-del-yes]')) { const tr = td.closest('tr'); onYes(tr && tr.getAttribute('data-key'), td); }
+}
+// Галочка «С НДС» у заказа сменилась: числа в полях «Продажа/ед.» остаются, меняется их смысл.
+function resaleVat(tbodyId, lines, on) {
+  lines.forEach((l) => {
+    const inp = document.querySelector('#' + tbodyId + ' tr[data-key="' + l.key + '"] [data-f="sale_rate"]');
+    if (!inp) return;
+    inp.title = on ? 'Заказ с НДС 20%: ставка продажи с НДС' : '';
+    const v = numOrNull(inp.value);
+    if (v == null && l.sale_rate == null) return;
+    l.sale_rate = vatNet(v, on); l.dirty = true;
+  });
 }
 // Новая строка: из списка статей (с названием статьи) или пустая «своя».
 function newLineFrom(c) {
