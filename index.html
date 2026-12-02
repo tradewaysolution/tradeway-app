@@ -150,6 +150,43 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .dfields>.vt{flex:2 1 200px}
 .dfields .hint{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.3}
 .eq{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
+.dgrid{display:grid;gap:16px}
+.dgrid.top2{grid-template-columns:minmax(0,2fr) minmax(240px,1fr)}
+.dgrid.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+@media (max-width:1000px){.dgrid.top2,.dgrid.three{grid-template-columns:minmax(0,1fr)}}
+.dcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px 20px;display:flex;flex-direction:column;gap:10px;color:#1B2433;min-width:0}
+.dcard h3{margin:0;font-size:15px;font-weight:600}
+.dsub{font-size:12px;color:#5E6676}
+.dempty{color:#5E6676;font-size:13px;padding:28px 0;text-align:center}
+.dsvg{width:100%;height:auto;display:block}
+.dscroll{overflow-x:auto}
+@media (max-width:640px){.main{flex-basis:100%;padding:20px 16px}.dsvg{min-width:520px}}
+.dleg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:#5E6676}
+.dleg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.dleg i.ln{height:3px;width:16px;vertical-align:3px}
+.nums{gap:4px}
+.nrow{padding:10px 0;border-bottom:1px solid #EEF1F5;cursor:pointer}
+.nrow .nl{font-size:12px;color:#5E6676}
+.nrow .nv{font-size:26px;font-weight:600;letter-spacing:-.5px}
+.nrow:hover .nl{color:#1B2433}
+.nsmall{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#5E6676;padding-top:8px}
+.nsmall span{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.donut{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.donut svg{width:140px;height:140px;flex:0 0 140px}
+.dlist{list-style:none;margin:0;padding:0;flex:1 1 140px;min-width:0;display:flex;flex-direction:column;gap:6px;font-size:13px}
+.dlist li{display:flex;align-items:center;gap:8px}
+.dlist i{width:10px;height:10px;border-radius:2px;flex:0 0 10px}
+.dlist .nm,.hb .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dlist .pc{color:#5E6676}
+.hbars{display:flex;flex-direction:column;gap:12px}
+.hbt{display:flex;gap:8px;font-size:13px;margin-bottom:4px}
+.hbtrack{height:10px;background:#EEF1F5;border-radius:5px;overflow:hidden}
+.hbtrack div{height:100%;border-radius:5px}
+.heat{display:grid;grid-template-columns:34px repeat(12,minmax(0,1fr));gap:3px;font-size:10.5px}
+.heat .hh{text-align:center;color:#5E6676}
+.heat .hy{color:#5E6676;align-self:center}
+.heat .hc{aspect-ratio:1;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:600;min-height:18px}
+.heat .hc.e{border:1px dashed #B7C0CE}
 .eq.bad{color:#B42318;font-weight:600}
 .dfields .hint.bad{color:#B42318;font-weight:600}
 input.bad{border-color:#D92D20;box-shadow:0 0 0 1px #D92D20}
@@ -587,6 +624,131 @@ function clientsBlock(tot) {
     '</tbody></table></div></div>';
 }
 
+/* ===== Графики дашборда: inline SVG, суммы в евро (из представления orders) ===== */
+const DC = {text: '#1B2433', muted: '#5E6676', bar: '#C9D3E6', accent: '#8FA6C9', line: '#E07A1F', navy: '#1F3A5F', grid: '#E6EAF1'};
+const DASH_MON = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const DASH_EMPTY = '<div class="dempty">Данных пока нет</div>';
+const eurShort = (n) => { const a = Math.abs(n); return (n < 0 ? '−' : '') + '€' + (a >= 1000 ? (Math.round(a / 100) / 10).toLocaleString('ru-RU') + 'k' : Math.round(a)); };
+const eur0 = (n) => eur(Math.round(Number(n) || 0));
+const monthRange = (y, m) => ({from: iso(new Date(y, m, 1)), to: iso(new Date(y, m + 1, 0))});
+
+// Последние 12 месяцев (по дате выгрузки): доход и чистая прибыль месяца (как на дашборде: с накладными и налогом), прибыль накопленным итогом.
+function dashMonths(rows, ohRows, today) {
+  const t = today || new Date(), out = [];
+  let cum = 0;
+  for (let i = 11; i >= 0; i--) {
+    const dt = new Date(t.getFullYear(), t.getMonth() - i, 1), y = dt.getFullYear(), m = dt.getMonth();
+    const range = monthRange(y, m), list = dashCounted(rows, range);
+    const cr = companyResult(list, overheadsForPeriod(ohRows, range, iso(t)));
+    cum += cr.net;
+    out.push({y: y, m: m, label: DASH_MON[m], inc: cr.income, net: cr.net, cum: cum, n: list.length, cur: i === 0});
+  }
+  return out;
+}
+function monthsChart(ms) {
+  if (!ms.some((x) => x.n > 0)) return DASH_EMPTY;
+  const W = 640, H = 250, L = 52, Rr = 12, T = 24, B = 30, cw = (W - L - Rr) / ms.length;
+  let hi = Math.max(0, ...ms.map((x) => x.inc), ...ms.map((x) => x.cum)), lo = Math.min(0, ...ms.map((x) => x.cum));
+  if (hi === lo) hi = lo + 1;
+  hi += (hi - lo) * 0.06;
+  const y = (v) => T + (hi - v) / (hi - lo) * (H - T - B);
+  const ticks = [0, 1, 2, 3].map((k) => lo + (hi - lo) * k / 3);
+  let g = ticks.map((v) => '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(v).toFixed(1) + '" y2="' + y(v).toFixed(1) + '" stroke="' + DC.grid + '"/>' +
+    '<text x="' + (L - 6) + '" y="' + (y(v) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="' + DC.muted + '">' + eurShort(v) + '</text>').join('');
+  if (lo < 0) g += '<line x1="' + L + '" x2="' + (W - Rr) + '" y1="' + y(0).toFixed(1) + '" y2="' + y(0).toFixed(1) + '" stroke="' + DC.muted + '" stroke-width="1"/>';
+  const bw = Math.min(30, cw * 0.62);
+  const bars = ms.map((x, i) => {
+    const cx = L + cw * i + cw / 2, top = y(Math.max(0, x.inc)), h = Math.max(0, y(0) - top);
+    return '<g><title>' + esc(x.label + ' ' + x.y + ': доход ' + eur0(x.inc) + ', прибыль месяца ' + eur0(x.net) + ', заказов ' + x.n) + '</title>' +
+      '<rect x="' + (cx - bw / 2).toFixed(1) + '" y="' + top.toFixed(1) + '" width="' + bw.toFixed(1) + '" height="' + h.toFixed(1) + '" rx="3" fill="' + (x.cur ? DC.accent : DC.bar) + '"/>' +
+      '<text x="' + cx.toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="' + (x.cur ? DC.text : DC.muted) + '"' + (x.cur ? ' font-weight="600"' : '') + '>' + x.label + (x.m === 0 || i === 0 ? ' ' + String(x.y).slice(2) : '') + '</text></g>';
+  }).join('');
+  const pts = ms.map((x, i) => [L + cw * i + cw / 2, y(x.cum)]);
+  const last = ms[ms.length - 1], lp = pts[pts.length - 1];
+  const line = '<polyline fill="none" stroke="' + DC.line + '" stroke-width="2.5" stroke-linejoin="round" points="' + pts.map((p) => p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ') + '"/>' +
+    pts.map((p, i) => '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="3.5" fill="#fff" stroke="' + DC.line + '" stroke-width="2"><title>' + esc('Накопленная прибыль на конец ' + ms[i].label + ' ' + ms[i].y + ': ' + eur0(ms[i].cum)) + '</title></circle>').join('') +
+    '<text x="' + (lp[0] - 6).toFixed(1) + '" y="' + (lp[1] - 9).toFixed(1) + '" text-anchor="end" font-size="12" font-weight="600" fill="#A4520F">' + eurShort(last.cum) + '</text>';
+  return '<div class="dscroll"><svg class="dsvg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="Доход по месяцам и накопленная прибыль за 12 месяцев">' + g + bars + line + '</svg></div>' +
+    '<div class="dleg"><span><i style="background:' + DC.bar + '"></i>Доход</span><span><i style="background:' + DC.accent + '"></i>Текущий месяц</span><span><i class="ln" style="background:' + DC.line + '"></i>Накопленная прибыль за 12 мес.: ' + eur0(last.cum) + '</span></div>';
+}
+
+// Кольцо «Прибыль по клиентам»: топ-5 по прибыли + «Другие». Доли считаются от положительной прибыли; в центре — прибыль всех заказов периода.
+const DONUT_COL = [DC.navy, DC.line, DC.accent, '#4F6F96', '#B07D4F', '#C9D3E6'];
+function clientsDonut(tot) {
+  const all = tot.byClient.map((g) => ({name: g.noClient ? 'Без клиента' : g.name, v: g.profit}));
+  const pos = all.filter((x) => x.v > 0).sort((a, b) => b.v - a.v);
+  if (!pos.length) return DASH_EMPTY;
+  const top = pos.slice(0, 5), restV = pos.slice(5).reduce((s, x) => s + x.v, 0);
+  if (restV > 0) top.push({name: 'Другие', v: restV});
+  const sum = top.reduce((s, x) => s + x.v, 0), r = 52, C = 2 * Math.PI * r;
+  let off = 0;
+  const arcs = top.map((x, i) => {
+    const len = x.v / sum * C, a = '<circle r="' + r + '" cx="70" cy="70" fill="none" stroke="' + DONUT_COL[i] + '" stroke-width="20" stroke-dasharray="' + len.toFixed(2) + ' ' + (C - len).toFixed(2) + '" stroke-dashoffset="' + (-off).toFixed(2) + '" transform="rotate(-90 70 70)"><title>' + esc(x.name + ': ' + eur0(x.v)) + '</title></circle>';
+    off += len; return a;
+  }).join('');
+  const neg = all.filter((x) => x.v < 0).length;
+  return '<div class="donut"><svg viewBox="0 0 140 140" role="img" aria-label="Прибыль по клиентам">' + arcs +
+    '<text x="70" y="66" text-anchor="middle" font-size="10" fill="' + DC.muted + '">прибыль</text>' +
+    '<text x="70" y="82" text-anchor="middle" font-size="15" font-weight="600" fill="' + DC.text + '">' + eurShort(tot.profit) + '</text></svg>' +
+    '<ul class="dlist">' + top.map((x, i) => '<li><i style="background:' + DONUT_COL[i] + '"></i><span class="nm">' + esc(x.name) + '</span><span class="pc">' + Math.round(x.v / sum * 100) + '%</span></li>').join('') + '</ul></div>' +
+    (neg ? '<div class="dsub">' + neg + ' клиент(ов) с убытком в кольцо не вошли.</div>' : '');
+}
+
+// Перевозчик заказа: у рейса — из рейса; у сделки — контрагент строки с наибольшей стоимостью.
+let dealMainCarrier = new Map();
+async function loadDealCarriers() {
+  const r = await db.from('deals').select('id, qty_marks, qty_stickers, deal_lines(carrier_id, basis, cost_rate)');
+  if (r.error) return;
+  const m = new Map();
+  (r.data || []).forEach((d) => {
+    const mult = (b) => b === 'per_mark' ? numZ(d.qty_marks) : b === 'per_sticker' ? numZ(d.qty_stickers) : 1;
+    let best = null, bv = -Infinity;
+    (d.deal_lines || []).forEach((l) => { const v = numZ(l.cost_rate) * mult(l.basis); if (v > bv) { bv = v; best = l; } });
+    m.set(d.id, best ? best.carrier_id || null : null);
+  });
+  dealMainCarrier = m;
+}
+function carrierProfit(list) {
+  const g = new Map();
+  list.forEach((o) => {
+    let id = null;
+    if (o.kind === 'trip') { const t = (trips || []).find((x) => x.id === o.id); id = t ? t.carrier_id || null : null; }
+    else id = dealMainCarrier.get(o.id) || null;
+    const k = id || '';
+    if (!g.has(k)) { const c = id ? carriers.find((x) => x.id === id) : null; g.set(k, {name: id ? (c ? c.name : 'Перевозчик') : 'Без перевозчика', v: 0, n: 0}); }
+    const x = g.get(k); x.v += numZ(o.net_eur); x.n++;
+  });
+  return Array.from(g.values()).sort((a, b) => b.v - a.v);
+}
+function carriersBars(list) {
+  const rows = carrierProfit(list).slice(0, 5);
+  if (!rows.length) return DASH_EMPTY;
+  const mx = Math.max(...rows.map((x) => Math.abs(x.v)), 1);
+  return '<div class="hbars">' + rows.map((x) => '<div class="hb" title="' + esc(x.name + ': ' + eur0(x.v) + ', заказов ' + x.n) + '"><div class="hbt"><span class="nm">' + esc(x.name) + '</span><span class="' + (x.v < 0 ? 'neg' : '') + '">' + eur0(x.v) + '</span></div>' +
+    '<div class="hbtrack"><div style="width:' + (Math.abs(x.v) / mx * 100).toFixed(1) + '%;background:' + (x.v < 0 ? '#B42318' : DC.navy) + '"></div></div></div>').join('') + '</div>';
+}
+
+// Сезонность: заказов по месяцу выгрузки, все годы от самого раннего заказа до текущего. Фильтр периода не влияет.
+function seasonHeat(rows, today) {
+  const list = dashCounted(rows, null), cnt = new Map();
+  list.forEach((o) => { const k = String(o.end_date).slice(0, 7); cnt.set(k, (cnt.get(k) || 0) + 1); });
+  if (!cnt.size) return DASH_EMPTY;
+  const cy = (today || new Date()).getFullYear();
+  const y0 = Math.min(cy, ...Array.from(cnt.keys()).map((k) => Number(k.slice(0, 4))));
+  const mx = Math.max(...cnt.values());
+  // Четыре ступени: чем больше заказов, тем насыщеннее. Цвет текста подобран так, чтобы контраст был не ниже 4,5:1.
+  const lvl = (c) => { const r = c / mx; return r <= 0.25 ? ['#DDE5F0', '#1B2433'] : r <= 0.5 ? ['#B3C3DA', '#1B2433'] : r <= 0.75 ? ['#4F6F96', '#fff'] : ['#1F3A5F', '#fff']; };
+  let h = '<div class="heat"><div></div>' + DASH_MON.map((m) => '<div class="hh">' + m + '</div>').join('');
+  for (let y = y0; y <= cy; y++) {
+    h += '<div class="hy">' + y + '</div>';
+    for (let m = 0; m < 12; m++) {
+      const c = cnt.get(y + '-' + String(m + 1).padStart(2, '0')) || 0, lv = c ? lvl(c) : null;
+      h += c ? '<div class="hc" style="background:' + lv[0] + ';color:' + lv[1] + '" title="' + DASH_MON[m] + ' ' + y + ': ' + c + '">' + c + '</div>' : '<div class="hc e" title="' + DASH_MON[m] + ' ' + y + ': нет заказов"></div>';
+    }
+  }
+  return h + '</div><div class="dsub">Настоящая сезонность видна через 2–3 года данных</div>';
+}
+
 // Налог и чистая прибыль компании за период (чистая функция).
 // С 2026 года: 18% от (доход − расход по заказам − накладные) за период, не меньше нуля.
 // Заказы до 2026 года — с налогом, как он записан в заказе.
@@ -685,6 +847,12 @@ function openMetricDetail(key, range, tot) {
   $('modalRoot').querySelectorAll('tr[data-href]').forEach((tr) => { tr.onclick = () => { close(); location.hash = tr.getAttribute('data-href'); }; });
 }
 
+const dnum = (key, label, value, cls) => '<div class="nrow" data-m="' + key + '" role="button" tabindex="0" aria-label="' + esc(label) + ': как посчитано"><div class="nl">' + esc(label) + '</div><div class="nv' + (cls ? ' ' + cls : '') + '">' + value + '</div></div>';
+const dashPeriodName = (range) => {
+  const p = PERIODS.find((x) => x[0] === dashPeriod.mode);
+  if (!range || dashPeriod.mode !== 'custom') return p ? p[1] : 'Всё время';
+  return (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…');
+};
 function renderDashboard(fresh) {
   setNav('home');
   const range = periodRange(dashPeriod);
@@ -698,23 +866,27 @@ function renderDashboard(fresh) {
     '<div class="top" id="dashTop"><div><h1>Дашборд</h1><div class="sub">Период по дате выгрузки. Заказы без даты выгрузки ещё в пути и не считаются.' + (range ? ' Период: ' + (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…') + '.' : '') + '</div></div>' +
     '<div class="acts"><button class="btn ghost" type="button" data-qi>Быстрый ввод</button><a class="btn" href="#/orders/new" style="text-decoration:none">+ Новый заказ</a></div></div>' +
     periodHtml(dashPeriod, 'p') +
-    '<div class="metrics">' +
-      mcard('income', 'Доход', eur(inc)) + mcard('tax', 'Налоги', eur(tax)) +
-      mcard('profit', 'Чистая прибыль', eur(pr), pr >= 0 ? 'pos' : 'neg') +
-      mcard('margin', 'Маржа', margin.toFixed(1).replace('.', ',') + '%') +
-      (overheads.length ? (() => {
-        const ebitda = (inc - cr.cost) - oh;
-        return mcard('overheads', 'Накладные за период', eur(Math.round(oh * 100) / 100)) +
-          mcard('ebitda', 'EBITDA', eur(Math.round(ebitda * 100) / 100), ebitda >= 0 ? 'pos' : 'neg');
-      })() : '') +
-      mcard('count', 'Сделки', tot.tripsCount + tot.dealsCount) +
+    '<div class="dgrid top2">' +
+      '<div class="dcard"><h3>Доход по месяцам и накопленная прибыль</h3><div class="dsub">Последние 12 месяцев по дате выгрузки, фильтр периода не влияет</div>' + monthsChart(dashMonths(orders, overheads)) + '</div>' +
+      '<div class="dcard nums"><h3>' + esc(dashPeriodName(range)) + '</h3>' +
+        dnum('income', 'Доход', eur0(inc)) + dnum('profit', 'Чистая прибыль', eur0(pr), pr >= 0 ? 'pos' : 'neg') +
+        dnum('margin', 'Маржа', margin.toFixed(1).replace('.', ',') + '%') + dnum('count', 'Заказов', tot.tripsCount + tot.dealsCount) +
+        '<div class="nsmall"><span data-m="tax" role="button" tabindex="0">Налоги ' + eur0(tax) + '</span>' +
+          (overheads.length ? '<span data-m="overheads" role="button" tabindex="0">Накладные ' + eur0(oh) + '</span><span data-m="ebitda" role="button" tabindex="0">EBITDA ' + eur0(inc - cr.cost - oh) + '</span>' : '') + '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="dgrid three">' +
+      '<div class="dcard"><h3>Прибыль по клиентам</h3>' + clientsDonut(tot) + '</div>' +
+      '<div class="dcard"><h3>Прибыль по перевозчикам</h3>' + carriersBars(dashCounted(orders, range)) + '</div>' +
+      '<div class="dcard"><h3>Сезонность</h3><div class="dsub">Заказов в месяц по дате выгрузки, за всё время</div>' + seasonHeat(orders) + '</div>' +
     '</div>' +
     '<div id="dashExp"></div>' +
     (tot.noClientCount ? '<div class="card"><div class="row"><div><strong>У ' + tot.noClientCount + ' заказов не указан клиент.</strong><div class="sub">Откройте заказ и назначьте клиента, тогда он появится в отчётах по клиентам.</div></div><button class="btn ghost small" id="showNoClient" type="button">Показать заказы</button></div></div>' : '') +
-    clientsBlock(tot) +
     '<div class="card" id="recentCard"><h3>Последние заказы</h3>' + ordersTable(recent) + '</div>';
   bindPeriod(dashPeriod, 'p', () => renderDashboard(true));
-  document.querySelectorAll('.metrics .metric[data-m]').forEach((c) => {
+  // На телефоне график прокручивается вбок: сразу показываем последние месяцы.
+  $('view').querySelectorAll('.dscroll').forEach((d) => { d.scrollLeft = d.scrollWidth; });
+  $('view').querySelectorAll('.dcard [data-m]').forEach((c) => {
     const open = () => openMetricDetail(c.getAttribute('data-m'), range, tot);
     c.onclick = open;
     c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
@@ -1436,7 +1608,7 @@ async function loadOrders() {
   if (!mr.error) (mr.data || []).forEach((d) => { const m = missOf(d, d.deal_lines); if (m.length) ordersMissing.set(d.id, m); });
   orders = normalizeOrders(r.data, trips);
   ordersLoadedAt = Date.now();
-  await loadOverheads();
+  await Promise.all([loadOverheads(), loadDealCarriers()]);
 }
 const clientName = (id) => { const c = clients.find((x) => x.id === id); return c ? c.name : ''; };
 const numZ = (v) => { const x = Number(v); return (v == null || v === '' || !isFinite(x)) ? 0 : x; };
