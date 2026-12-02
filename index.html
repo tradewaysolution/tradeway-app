@@ -150,6 +150,7 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .dfields>.vt{flex:2 1 200px}
 .dfields .hint{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.3}
 .eq{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
+.transit{max-height:320px;overflow:auto}
 .eq.bad{color:#B42318;font-weight:600}
 .dfields .hint.bad{color:#B42318;font-weight:600}
 input.bad{border-color:#D92D20;box-shadow:0 0 0 1px #D92D20}
@@ -587,6 +588,20 @@ function clientsBlock(tot) {
     '</tbody></table></div></div>';
 }
 
+// «В пути / без даты выгрузки»: заказы без даты выгрузки. В итоги дашборда не входят, здесь — ожидаемые суммы.
+function transitBlock(list) {
+  if (!list.length) return '';
+  const inc = list.reduce((s, o) => s + numZ(o.income_eur), 0), pr = list.reduce((s, o) => s + numZ(o.net_eur), 0);
+  const rows = list.slice().sort((a, b) => String(b.start_date || '').localeCompare(String(a.start_date || '')));
+  return '<div class="card" id="transitCard"><h3>В пути / без даты выгрузки <span class="muted" style="font-weight:400;font-size:13px">· заказов: ' + list.length +
+    ' · ожидаемый доход: ' + eur(Math.round(inc * 100) / 100) + ' · ожидаемая прибыль: <span class="' + (pr >= 0 ? 'pos' : 'neg') + '">' + eur(Math.round(pr * 100) / 100) + '</span></span></h3>' +
+    '<div class="scroll transit"><table class="tbl-sm"><thead><tr><th>Загрузка</th><th>Заказ</th><th>Клиент</th><th class="r">Доход</th><th class="r">Прибыль</th></tr></thead><tbody>' +
+    rows.map((o) => '<tr data-href="' + esc((o.kind === 'trip' ? '#/trip/' : '#/deal/') + o.id) + '" style="cursor:pointer"><td style="white-space:nowrap">' + fdate(o.start_date) + '</td>' +
+      '<td>' + esc(o.title || (o.kind === 'trip' ? 'Рейс' : 'Без названия')) + '</td><td>' + esc(clientName(o.client_id) || '—') + '</td>' +
+      '<td class="r" style="white-space:nowrap">' + eur(o.income_eur) + '</td><td class="r ' + (numZ(o.net_eur) >= 0 ? 'pos' : 'neg') + '" style="white-space:nowrap">' + eur(o.net_eur) + '</td></tr>').join('') +
+    '</tbody></table></div></div>';
+}
+
 // Налог и чистая прибыль компании за период (чистая функция).
 // С 2026 года: 18% от (доход − расход по заказам − накладные) за период, не меньше нуля.
 // Заказы до 2026 года — с налогом, как он записан в заказе.
@@ -610,7 +625,7 @@ const mcard = (key, label, value, cls) => '<div class="metric" data-m="' + key +
 const eur2 = (n) => eur(Math.round((Number(n) || 0) * 100) / 100);
 function openMetricDetail(key, range, tot) {
   const today = todayIso();
-  const list = (orders || []).filter((o) => ORDER_COUNTED.includes(o.status) && inRange(o.start_date, range));
+  const list = dashCounted(orders, range);
   const kindN = (k) => list.filter((o) => o.kind === k).length;
   const sumK = (k, f) => list.filter((o) => o.kind === k).reduce((s, o) => s + numZ(o[f]), 0);
   const periodTxt = !range ? 'Всё время' : 'Период: ' + (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…');
@@ -625,9 +640,9 @@ function openMetricDetail(key, range, tot) {
   // Список заказов, из которых сложилась цифра: по убыванию значения выбранного поля.
   const orderList = (cols, sortF) => {
     if (!list.length) return '<div class="pad muted">За этот период заказов нет</div>';
-    const rows = list.slice().sort((a, b) => sortF ? numZ(b[sortF]) - numZ(a[sortF]) : String(b.start_date || '').localeCompare(String(a.start_date || '')));
-    return '<div class="mdlist"><table class="tbl-sm"><thead><tr><th>Загрузка</th><th>Заказ</th><th>Клиент</th>' + cols.map((c) => '<th class="r">' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
-      rows.map((o) => '<tr data-href="' + esc((o.kind === 'trip' ? '#/trip/' : '#/deal/') + o.id) + '"><td style="white-space:nowrap">' + fdate(o.start_date) + '</td>' +
+    const rows = list.slice().sort((a, b) => sortF ? numZ(b[sortF]) - numZ(a[sortF]) : String(b.end_date || '').localeCompare(String(a.end_date || '')));
+    return '<div class="mdlist"><table class="tbl-sm"><thead><tr><th>Выгрузка</th><th>Заказ</th><th>Клиент</th>' + cols.map((c) => '<th class="r">' + c[0] + '</th>').join('') + '</tr></thead><tbody>' +
+      rows.map((o) => '<tr data-href="' + esc((o.kind === 'trip' ? '#/trip/' : '#/deal/') + o.id) + '"><td style="white-space:nowrap">' + fdate(o.end_date) + '</td>' +
         '<td>' + esc(o.title || (o.kind === 'trip' ? 'Рейс' : 'Без названия')) + '</td><td>' + esc(clientName(o.client_id) || '—') + '</td>' +
         cols.map((c) => '<td class="r" style="white-space:nowrap">' + c[1](o) + '</td>').join('') + '</tr>').join('') +
       '</tbody></table></div>';
@@ -690,12 +705,12 @@ function renderDashboard(fresh) {
   const range = periodRange(dashPeriod);
   const tot = ordersTotals(orders, range, clientName);
   const oh = overheadsForPeriod(overheads, range, todayIso());
-  const cr = companyResult((orders || []).filter((o) => ORDER_COUNTED.includes(o.status) && inRange(o.start_date, range)), oh);
+  const cr = companyResult(dashCounted(orders, range), oh);
   const inc = cr.income, tax = cr.tax, pr = cr.net;
   const margin = inc > 0 ? (pr / inc * 100) : 0;
   const recent = filterOrders(orders, {}, null).slice(0, 8);
   $('view').innerHTML =
-    '<div class="top" id="dashTop"><div><h1>Дашборд</h1><div class="sub">Заказы: рейсы и сделки, без черновиков. Суммы в евро. Чистая прибыль: доход − расход − накладные − налог 18% от прибыли. ' + periodNote(range) + '</div></div>' +
+    '<div class="top" id="dashTop"><div><h1>Дашборд</h1><div class="sub">Период считается по дате выгрузки. Заказы без даты выгрузки показаны отдельно в блоке «В пути».' + (range ? ' Период: ' + (range.from ? fdate(range.from) : '…') + ' — ' + (range.to ? fdate(range.to) : '…') + '.' : '') + '</div></div>' +
     '<div class="acts"><button class="btn ghost" type="button" data-qi>Быстрый ввод</button><a class="btn" href="#/orders/new" style="text-decoration:none">+ Новый заказ</a></div></div>' +
     periodHtml(dashPeriod, 'p') +
     '<div class="metrics">' +
@@ -709,6 +724,7 @@ function renderDashboard(fresh) {
       })() : '') +
       mcard('count', 'Сделки', tot.tripsCount + tot.dealsCount) +
     '</div>' +
+    transitBlock(dashInTransit(orders)) +
     '<div id="dashExp"></div>' +
     (tot.noClientCount ? '<div class="card"><div class="row"><div><strong>У ' + tot.noClientCount + ' заказов не указан клиент.</strong><div class="sub">Откройте заказ и назначьте клиента, тогда он появится в отчётах по клиентам.</div></div><button class="btn ghost small" id="showNoClient" type="button">Показать заказы</button></div></div>' : '') +
     clientsBlock(tot) +
@@ -720,6 +736,7 @@ function renderDashboard(fresh) {
     c.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
   });
   bindOrderRows($('recentCard'));
+  if ($('transitCard')) $('transitCard').querySelectorAll('tr[data-href]').forEach((tr) => { tr.onclick = () => { location.hash = tr.getAttribute('data-href'); }; });
   fillDashExpiring();
   if ($('toggleClients')) $('toggleClients').onclick = () => { dashAllClients = !dashAllClients; renderDashboard(true); };
   if ($('showNoClient')) $('showNoClient').onclick = () => {
@@ -1416,7 +1433,9 @@ const ORDER_COUNTED = ['active', 'done'];   // черновики в итоги 
 const normStatus = (st) => DEAL_STATUS[st] ? st : 'done';
 function normalizeOrders(rows, tripRows) {
   const tripSt = new Map((tripRows || []).map((t) => [t.id, t.status]));
-  return (rows || []).map((o) => Object.assign({}, o, {status: o.kind === 'trip' ? normStatus(tripSt.get(o.id)) : normStatus(o.status)}));
+  const tripEnd = new Map((tripRows || []).map((t) => [t.id, t.unloading_date]));
+  return (rows || []).map((o) => Object.assign({}, o, {status: o.kind === 'trip' ? normStatus(tripSt.get(o.id)) : normStatus(o.status),
+    end_date: o.end_date || (o.kind === 'trip' ? tripEnd.get(o.id) || null : null)}));
 }
 const NEW_ORDER_TAX = 0.18;
 const NEW_ORDER_COMPANY = COMPANIES[0];
@@ -1439,9 +1458,12 @@ async function loadOrders() {
 const clientName = (id) => { const c = clients.find((x) => x.id === id); return c ? c.name : ''; };
 const numZ = (v) => { const x = Number(v); return (v == null || v === '' || !isFinite(x)) ? 0 : x; };
 
-// Чистая функция итогов: только active/done, по дате загрузки (start_date). Прибыль = сумма net_eur.
+// Дашборд: заказ попадает в период по дате ВЫГРУЗКИ (end_date). Без даты выгрузки — «В пути», в итоги не входит даже за «Всё время».
+const dashCounted = (rows, range) => (rows || []).filter((o) => ORDER_COUNTED.includes(o.status) && !!o.end_date && inRange(o.end_date, range));
+const dashInTransit = (rows) => (rows || []).filter((o) => ORDER_COUNTED.includes(o.status) && !o.end_date);
+// Чистая функция итогов дашборда: только active/done с датой выгрузки в периоде. Прибыль = сумма net_eur.
 function ordersTotals(rows, range, nameOf) {
-  const list = (rows || []).filter((o) => ORDER_COUNTED.includes(o.status) && inRange(o.start_date, range));
+  const list = dashCounted(rows, range);
   const blank = () => ({income: 0, cost: 0, tax: 0, profit: 0, count: 0});
   const tot = blank(), groups = new Map();
   list.forEach((o) => {
