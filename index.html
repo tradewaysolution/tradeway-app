@@ -187,6 +187,35 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .heat .hy{color:#5E6676;align-self:center}
 .heat .hc{aspect-ratio:1;border-radius:4px;display:flex;align-items:center;justify-content:center;font-weight:600;min-height:18px}
 .heat .hc.e{border:1px dashed #B7C0CE}
+.trk{padding:10px 14px 14px;display:flex;flex-direction:column;gap:10px;font-size:13px}
+.trkhead{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.trkf{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}
+.trkf label{font-size:12px;margin-bottom:4px}
+.trkf input{padding:8px 10px;font-size:13px}
+.trkacts{display:flex;flex-wrap:wrap;gap:8px}
+.trkadd{display:grid;grid-template-columns:minmax(120px,1fr) minmax(120px,1fr) minmax(160px,2fr) auto auto;gap:8px;align-items:center}
+.trkadd select,.trkadd input{padding:8px 10px;font-size:13px}
+@media (max-width:700px){.trkadd{grid-template-columns:minmax(0,1fr)}}
+.trkev{border-top:1px solid var(--line)}
+.trkrow{display:flex;gap:12px;padding:8px 0;border-bottom:1px solid #EEF1F5}
+.trkrow .t{color:var(--muted);min-width:82px;font-size:12px}
+.trkrow .src{font-size:11px;color:#6B7280}
+.silent a{color:var(--warn);font-weight:600}
+#pub{min-height:100vh;background:var(--bg)}
+.pubw{max-width:480px;margin:0 auto;padding:20px 16px 40px}
+.pubbrand{font-weight:600;font-size:16px;color:var(--navy);margin-bottom:14px}
+.pubcard{background:#fff;border:1px solid var(--line);border-radius:14px;padding:18px}
+.pubcard h1{margin:0 0 4px;font-size:21px;font-weight:600}
+.pubbtns{display:flex;flex-direction:column;gap:10px;margin-top:16px}
+.pubbtn{display:block;width:100%;padding:15px;font-size:16px;font-weight:500;border-radius:12px;border:1px solid var(--field);background:#fff;color:var(--ink);cursor:pointer;font-family:inherit}
+.pubbtn.done{background:var(--okbg);color:var(--ok);border-color:#A7D7BE}
+.pubbtn.loc{background:var(--navy);color:#fff;border-color:var(--navy)}
+.pubbtn:disabled{opacity:.6}
+.pubmsg{margin-top:14px;font-size:14px;color:var(--muted)}
+.pubsteps{margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+.pubstep{display:flex;gap:10px;padding:6px 0;font-size:15px}
+.pubstep .dot{width:11px;height:11px;border-radius:50%;background:var(--ok);margin-top:5px;flex:0 0 11px}
+.pubstep .dot.no{background:transparent;border:2px solid #9AA3B2}
 .eq.bad{color:#B42318;font-weight:600}
 .dfields .hint.bad{color:#B42318;font-weight:600}
 input.bad{border-color:#D92D20;box-shadow:0 0 0 1px #D92D20}
@@ -880,7 +909,7 @@ function renderDashboard(fresh) {
       '<div class="dcard"><h3>Прибыль по перевозчикам</h3>' + carriersBars(dashCounted(orders, range)) + '</div>' +
       '<div class="dcard"><h3>Сезонность</h3><div class="dsub">Заказов в месяц по дате выгрузки, за всё время</div>' + seasonHeat(orders) + '</div>' +
     '</div>' +
-    '<div id="dashExp"></div>' +
+    '<div id="dashSilent"></div><div id="dashExp"></div>' +
     (tot.noClientCount ? '<div class="card"><div class="row"><div><strong>У ' + tot.noClientCount + ' заказов не указан клиент.</strong><div class="sub">Откройте заказ и назначьте клиента, тогда он появится в отчётах по клиентам.</div></div><button class="btn ghost small" id="showNoClient" type="button">Показать заказы</button></div></div>' : '') +
     '<div class="card" id="recentCard"><h3>Последние заказы</h3>' + ordersTable(recent) + '</div>';
   bindPeriod(dashPeriod, 'p', () => renderDashboard(true));
@@ -893,6 +922,7 @@ function renderDashboard(fresh) {
   });
   bindOrderRows($('recentCard'));
   fillDashExpiring();
+  fillDashSilent();
   if ($('toggleClients')) $('toggleClients').onclick = () => { dashAllClients = !dashAllClients; renderDashboard(true); };
   if ($('showNoClient')) $('showNoClient').onclick = () => {
     Object.assign(ordersFilter, {mode: dashPeriod.mode, from: dashPeriod.from, to: dashPeriod.to, client: '__none', kind: '', status: ''});
@@ -1387,6 +1417,7 @@ function drawDeal(okMsg) {
           '<button class="btn small" id="addLineBtn" type="button">+ Добавить строку</button></div><div class="dupnote" id="addDup" role="status"></div>' +
       '</section>' +
       '<section class="card" aria-label="Счета к оплате"><h3 class="sm">Счета к оплате</h3><div id="dPay"></div></section>' +
+      '<section class="card" aria-label="Трекинг"><h3 class="sm">Трекинг</h3><div id="dTrack"></div></section>' +
       '<section class="card" aria-label="Заметки"><h3 class="sm">Заметки</h3><div class="pad" style="padding:10px 14px 14px"><textarea id="dNotes" rows="6" placeholder="Груз, авто, водитель, номера документов">' + val(d.notes) + '</textarea></div></section>' +
       '<section class="card" aria-label="Документы рейса"><h3 class="sm">Документы рейса</h3><div id="dDocs"></div></section>' +
     '</div><aside class="deal-side">' +
@@ -1462,6 +1493,7 @@ function drawDeal(okMsg) {
   $('dStatus').onchange = (e) => { d.status = e.target.value; };
   updateDealCalc();
   paintDealMiss();
+  mountTrack('dTrack', s.id).catch((e) => { if ($('dTrack')) $('dTrack').innerHTML = '<div class="pad err">Трекинг: ' + esc(e.message || 'ошибка') + '</div>'; });
   // Документы — в самом конце: даже если с ними что-то не так, остальная карточка уже работает.
   mountDocs('dDocs', {deal_id: s.id}, {client: d.client_name, name: ((d.start_date || '') + ' ' + (d.title || '')).trim()});
 }
@@ -3837,6 +3869,197 @@ function openImportModal() {
   };
 }
 
+/* ===== Трекинг рейса (заказы с расчётом): лента статусов, ссылки для водителя и клиента ===== */
+const TRACK_ST = {loaded: 'Загрузился', moving: 'В пути', border: 'На границе', customs: 'Таможня', unloaded: 'Выгрузился', delay: 'Задержка', note: 'Заметка'};
+const TRACK_ST_CLIENT = {loaded: 'Загружен', moving: 'В пути', border: 'На границе', customs: 'Таможня', unloaded: 'Выгружен', delay: 'Задержка'};
+const TRACK_DRIVER_BTNS = ['loaded', 'border', 'customs', 'unloaded', 'delay'];
+const TRACK_SILENT_H = 12;
+const fdt = (v) => { if (!v) return '—'; const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).replace(',', ''); };
+const trackUrl = (kind, token) => location.origin + location.pathname + '#/' + kind + '/' + encodeURIComponent(token);
+const trackMissing = (r) => r && r.error && (/PGRST205|42P01/.test(r.error.code || '') || /track_/.test(r.error.message || ''));
+async function copyText(txt) {
+  try { await navigator.clipboard.writeText(txt); return true; } catch (e) { /* нет доступа к буферу */ }
+  try { const t = document.createElement('textarea'); t.value = txt; document.body.appendChild(t); t.select(); const ok = document.execCommand('copy'); t.remove(); return ok; } catch (e) { return false; }
+}
+
+// Блок «Трекинг» в карточке заказа: грузит свои данные сам, ошибки не ломают остальную карточку.
+async function mountTrack(boxId, dealId) {
+  const box = $(boxId); if (!box) return;
+  box.innerHTML = '<div class="pad muted">Загружаю...</div>';
+  const [l, e] = await Promise.all([
+    db.from('track_links').select('*').eq('deal_id', dealId).maybeSingle(),
+    db.from('track_events').select('*').eq('deal_id', dealId).order('created_at', {ascending: false}).limit(100)
+  ]);
+  if (!$(boxId)) return;
+  if (trackMissing(l) || trackMissing(e)) { box.innerHTML = '<div class="pad muted">Трекинг ещё не включён в базе: нужно один раз запустить запрос sql/010_tracking.sql.</div>'; return; }
+  if (l.error || e.error) { box.innerHTML = '<div class="pad err">Не удалось загрузить трекинг: ' + esc((l.error || e.error).message) + '</div>'; return; }
+  const st = {link: l.data, events: e.data || []};
+  const draw = (msg) => {
+    const last = st.events[0];
+    box.innerHTML = '<div class="trk">' +
+      '<div class="trkhead">' + (last ? '<span class="chip' + (last.status === 'delay' ? ' warn' : '') + '">' + esc(TRACK_ST[last.status] || last.status) + '</span><span class="muted">' + esc((last.city ? last.city + ' · ' : '') + fdt(last.created_at)) + '</span>' : '<span class="muted">Отметок пока нет</span>') + '</div>' +
+      '<div class="trkf"><div><label for="trkName">Водитель</label><input id="trkName" value="' + esc((st.link && st.link.driver_name) || '') + '" placeholder="Имя"></div>' +
+        '<div><label for="trkPhone">Телефон водителя</label><input id="trkPhone" inputmode="tel" value="' + esc((st.link && st.link.driver_phone) || '') + '" placeholder="+380…"></div></div>' +
+      '<div class="trkacts"><button class="btn small" type="button" id="trkDrv">Сообщение водителю</button><button class="btn small ghost" type="button" id="trkCli">Ссылка для клиента</button><button class="btn small ghost" type="button" id="trkAdd">Поставить статус</button></div>' +
+      '<div id="trkMsg" role="status">' + (msg || '') + '</div><div id="trkForm"></div>' +
+      (st.events.length ? '<div class="trkev">' + st.events.map((x) => '<div class="trkrow"><span class="t">' + fdt(x.created_at) + '</span><div><strong>' + esc(TRACK_ST[x.status] || x.status) + '</strong>' + (x.city ? ' · ' + esc(x.city) : '') + (x.note ? '<div class="sub">' + esc(x.note) + '</div>' : '') +
+        '<div class="src">' + (x.source === 'driver' ? 'водитель' + (x.lat != null ? ', геопозиция' : '') : 'вручную') + '</div></div></div>').join('') + '</div>' : '') +
+    '</div>';
+    bind();
+  };
+  // Ссылки создаются при первом нажатии; имя и телефон водителя сохраняются при выходе из поля.
+  const ensure = async (patch) => {
+    const row = Object.assign({deal_id: dealId}, patch || {});
+    const r = await db.from('track_links').upsert(row, {onConflict: 'deal_id'}).select('*').single();
+    if (r.error) throw new Error(r.error.message);
+    st.link = r.data; return r.data;
+  };
+  const say = (html) => { const m = $('trkMsg'); if (m) m.innerHTML = html; };
+  const bind = () => {
+    const saveDriver = async () => {
+      const name = $('trkName').value.trim() || null, phone = $('trkPhone').value.trim() || null;
+      if (st.link && (st.link.driver_name || null) === name && (st.link.driver_phone || null) === phone) return;
+      if (!st.link && !name && !phone) return;
+      try { await ensure({driver_name: name, driver_phone: phone}); say('<div class="okbox">Водитель сохранён</div>'); } catch (err) { say('<div class="err">Не сохранилось: ' + esc(err.message) + '</div>'); }
+    };
+    $('trkName').onchange = saveDriver; $('trkPhone').onchange = saveDriver;
+    $('trkDrv').onclick = async () => {
+      try {
+        const k = st.link || await ensure();
+        const d = dealState && dealState.deal || {};
+        const txt = 'Добрый день' + (k.driver_name ? ', ' + k.driver_name : '') + '! Рейс ' + (d.title || '') + (d.start_date ? ', загрузка ' + fdate(d.start_date) : '') +
+          '. Отмечайте, пожалуйста, статус рейса по ссылке (одна ссылка на весь рейс): ' + trackUrl('r', k.driver_token);
+        const ok = await copyText(txt);
+        say(ok ? '<div class="okbox">Сообщение скопировано. Вставьте его водителю в Viber.</div>' : '<div class="warnbox">Скопируйте вручную:<br>' + esc(txt) + '</div>');
+      } catch (err) { say('<div class="err">Не получилось: ' + esc(err.message) + '</div>'); }
+    };
+    $('trkCli').onclick = async () => {
+      try {
+        const k = st.link || await ensure();
+        const d = dealState && dealState.deal || {};
+        const txt = 'Статус вашего груза' + (d.title ? ' (' + d.title + ')' : '') + ' здесь: ' + trackUrl('t', k.client_token);
+        const ok = await copyText(txt);
+        say(ok ? '<div class="okbox">Ссылка для клиента скопирована.</div>' : '<div class="warnbox">Скопируйте вручную:<br>' + esc(txt) + '</div>');
+      } catch (err) { say('<div class="err">Не получилось: ' + esc(err.message) + '</div>'); }
+    };
+    $('trkAdd').onclick = () => {
+      $('trkForm').innerHTML = '<div class="trkadd"><select id="trkSt">' + Object.entries(TRACK_ST).map(([k, v]) => '<option value="' + k + '">' + v + '</option>').join('') + '</select>' +
+        '<input id="trkCity" placeholder="Город"><input id="trkNote" placeholder="Комментарий (клиент не видит)"><button class="btn small" type="button" id="trkOk">Добавить</button><button class="btn small ghost" type="button" id="trkNo">Отмена</button></div>';
+      $('trkNo').onclick = () => { $('trkForm').innerHTML = ''; };
+      $('trkOk').onclick = async () => {
+        const status = $('trkSt').value, city = $('trkCity').value.trim() || null, note = $('trkNote').value.trim() || null;
+        $('trkOk').disabled = true;
+        const r = await db.from('track_events').insert({deal_id: dealId, status: status, city: city, note: note, source: 'manager'}).select('*').single();
+        if (r.error) { $('trkOk').disabled = false; say('<div class="err">Не сохранилось: ' + esc(r.error.message) + '</div>'); return; }
+        st.events.unshift(r.data);
+        let extra = '';
+        // «Выгрузился» вручную тоже ставит дату выгрузки, если её нет.
+        if (status === 'unloaded' && dealState && dealState.id === dealId && !dealState.deal.end_date) {
+          const today = todayIso(), u = await db.from('deals').update({end_date: today}).eq('id', dealId).is('end_date', null);
+          if (!u.error) { dealState.deal.end_date = today; if ($('dEnd')) $('dEnd').value = today; extra = ' Дата выгрузки: ' + fdate(today) + '.'; }
+        }
+        draw('<div class="okbox">Статус добавлен.' + extra + '</div>');
+      };
+    };
+  };
+  draw();
+}
+
+// Дашборд: активные заказы со ссылкой водителя, по которым нет новостей больше 12 часов.
+async function fillDashSilent() {
+  const box = $('dashSilent'); if (!box) return;
+  const [l, e] = await Promise.all([db.from('track_links').select('deal_id, created_at'), db.from('track_events').select('deal_id, created_at').order('created_at', {ascending: false}).limit(2000)]);
+  if (!$('dashSilent') || l.error || e.error) return;
+  const lastEv = new Map();
+  (e.data || []).forEach((x) => { if (!lastEv.has(x.deal_id)) lastEv.set(x.deal_id, x.created_at); });
+  const today = todayIso(), limit = Date.now() - TRACK_SILENT_H * 3600 * 1000;
+  const list = (l.data || []).map((k) => {
+    const o = (orders || []).find((x) => x.kind === 'deal' && x.id === k.deal_id);
+    if (!o || o.status !== 'active' || o.end_date || !o.start_date || String(o.start_date).slice(0, 10) > today) return null;
+    const last = lastEv.get(k.deal_id) || null, since = new Date(last || k.created_at).getTime();
+    return since < limit ? {o: o, last: last} : null;
+  }).filter(Boolean);
+  box.innerHTML = !list.length ? '' : '<div class="warnbox silent"><strong>Нет новостей больше ' + TRACK_SILENT_H + ' часов:</strong> ' +
+    list.map((x) => '<a href="#/deal/' + esc(x.o.id) + '">' + esc(x.o.title || 'Заказ') + '</a> <span>(' + (x.last ? 'последнее: ' + fdt(x.last) : 'отметок не было') + ')</span>').join(', ') + '</div>';
+}
+
+/* ----- Страницы без входа: водитель (#/r/код) и клиент (#/t/код) ----- */
+async function pubRpc(name, args) {
+  const r = await fetch(SUPABASE_URL + '/rest/v1/rpc/' + name, {method: 'POST', headers: {apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json'}, body: JSON.stringify(args)});
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.json();
+}
+function pubShell(html) {
+  $('login').classList.add('hidden'); $('app').classList.add('hidden');
+  let p = $('pub');
+  if (!p) { p = document.createElement('div'); p.id = 'pub'; document.body.insertBefore(p, $('modalRoot')); }
+  p.innerHTML = '<div class="pubw"><div class="pubbrand">TradeWay</div>' + html + '</div>';
+}
+const pubBad = () => pubShell('<div class="pubcard"><h1>Ссылка не работает</h1><p class="muted">Проверьте ссылку или напишите менеджеру TradeWay.</p></div>');
+// Город по координатам (OpenStreetMap). Не получилось — отправим без города.
+async function cityByGeo(lat, lon) {
+  try {
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=ru&lat=' + lat + '&lon=' + lon);
+    const j = await r.json(), a = j.address || {};
+    return a.city || a.town || a.village || a.municipality || a.county || a.state || null;
+  } catch (e) { return null; }
+}
+const getGeo = () => new Promise((res) => {
+  if (!navigator.geolocation) return res(null);
+  navigator.geolocation.getCurrentPosition((p) => res({lat: Math.round(p.coords.latitude * 1e5) / 1e5, lon: Math.round(p.coords.longitude * 1e5) / 1e5}), () => res(null), {timeout: 10000, maximumAge: 300000});
+});
+async function renderDriverPage(token) {
+  let v;
+  try { v = await pubRpc('track_driver_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Нет связи</h1><p class="muted">Проверьте интернет и обновите страницу.</p></div>'); }
+  if (!v) return pubBad();
+  const done = new Set((v.events || []).map((x) => x.status));
+  const last = (v.events || [])[0];
+  pubShell('<div class="pubcard"><h1>Рейс ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Загрузка ' + fdate(v.start_date) : '') + '</div>' +
+    '<div class="pubbtns">' + TRACK_DRIVER_BTNS.map((k) => '<button type="button" class="pubbtn' + (done.has(k) && k !== 'delay' ? ' done' : '') + '" data-st="' + k + '">' + (done.has(k) && k !== 'delay' ? '✓ ' : '') + TRACK_ST[k] + '</button>').join('') +
+      '<button type="button" class="pubbtn loc" data-st="moving">Отправить где я</button></div>' +
+    '<label for="pubCity" class="muted" style="font-weight:400;margin-top:14px">Город (если не получается отправить геопозицию)</label><input id="pubCity" placeholder="Например: Ягодин">' +
+    '<div id="pubMsg" role="status" class="pubmsg">' + (last ? 'Последняя отметка: ' + esc(TRACK_ST[last.status] || '') + (last.city ? ', ' + esc(last.city) : '') + ' · ' + fdt(last.at) : 'Отметок пока нет') + '</div></div>');
+  document.querySelectorAll('#pub [data-st]').forEach((b) => {
+    b.onclick = async () => {
+      const status = b.getAttribute('data-st');
+      document.querySelectorAll('#pub [data-st]').forEach((x) => { x.disabled = true; });
+      $('pubMsg').textContent = 'Отправляю...';
+      const geo = await getGeo();
+      let city = $('pubCity').value.trim() || null;
+      if (!city && geo) city = await cityByGeo(geo.lat, geo.lon);
+      let r;
+      try { r = await pubRpc('track_driver_post', {p_token: token, p_status: status, p_city: city, p_lat: geo ? geo.lat : null, p_lon: geo ? geo.lon : null, p_note: null}); } catch (e) { r = {ok: false, error: 'net'}; }
+      if (!r || !r.ok) {
+        document.querySelectorAll('#pub [data-st]').forEach((x) => { x.disabled = false; });
+        $('pubMsg').textContent = r && r.error === 'too_many' ? 'Слишком много отметок за час. Попробуйте позже.' : 'Не отправилось. Проверьте интернет и нажмите ещё раз.';
+        return;
+      }
+      renderDriverPage(token).then(() => { if ($('pubMsg')) $('pubMsg').textContent = 'Отправлено: ' + TRACK_ST[status] + (city ? ', ' + city : '') + '. Спасибо!'; });
+    };
+  });
+}
+async function renderClientPage(token) {
+  let v;
+  try { v = await pubRpc('track_client_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Нет связи</h1><p class="muted">Проверьте интернет и обновите страницу.</p></div>'); }
+  if (!v) return pubBad();
+  const ev = v.events || [], last = ev[ev.length - 1];
+  const steps = ev.map((x) => '<div class="pubstep"><span class="dot"></span><div>' + esc(TRACK_ST_CLIENT[x.status] || x.status) + '<div class="muted">' + esc((x.city ? x.city + ' · ' : '') + fdt(x.at)) + '</div></div></div>').join('') +
+    (last && last.status === 'unloaded' ? '' : '<div class="pubstep"><span class="dot no"></span><div class="muted">Выгрузка</div></div>');
+  pubShell('<div class="pubcard"><h1>Заказ ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Загрузка ' + fdate(v.start_date) : '') + (v.end_date ? ' · выгрузка ' + fdate(v.end_date) : '') + '</div>' +
+    '<div style="margin:14px 0 6px"><span class="chip' + (last && last.status === 'delay' ? ' warn' : '') + '">' + esc(last ? (TRACK_ST_CLIENT[last.status] || last.status) : 'Ожидает загрузки') + '</span></div>' +
+    (last ? '<div>' + esc((last.city ? last.city + ' · ' : '') + 'обновлено ' + fdt(last.at)) + '</div>' : '') +
+    '<div class="pubsteps">' + steps + '</div><button type="button" class="pubbtn" id="pubRefresh" style="margin-top:16px">Обновить</button></div>');
+  $('pubRefresh').onclick = () => renderClientPage(token);
+}
+// Если открыта ссылка водителя или клиента, CRM не грузится и вход не нужен.
+function publicRoute() {
+  const m = /^#\/(r|t)\/([A-Za-z0-9_\-%]{20,})$/.exec(location.hash || '');
+  if (!m) return false;
+  const token = decodeURIComponent(m[2]);
+  if (m[1] === 'r') renderDriverPage(token); else renderClientPage(token);
+  return true;
+}
+
 /* ----- Дашборд: полисы и документы, которые истекают в ближайшие 30 дней ----- */
 async function fillDashExpiring() {
   if (!vetReady || !$('dashExp')) return;
@@ -3951,9 +4174,14 @@ $('loginForm').onsubmit = async (e) => {
 };
 
 $('logoutBtn').onclick = () => leaveApp();
-window.addEventListener('hashchange', () => { if (!$('app').classList.contains('hidden') && trips.length + clients.length >= 0) route(); });
+window.addEventListener('hashchange', () => {
+  if (publicRoute()) return;
+  if ($('pub')) { location.reload(); return; }
+  if (!$('app').classList.contains('hidden') && trips.length + clients.length >= 0) route();
+});
 
 (async () => {
+  if (publicRoute()) return;
   let s = null;
   try { s = (await db.auth.getSession()).data.session; } catch (e) { /* нет связи: просто покажем вход */ }
   if (s) enterApp(); else enterLogin();
