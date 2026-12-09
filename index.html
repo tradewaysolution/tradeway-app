@@ -3871,7 +3871,9 @@ function openImportModal() {
 
 /* ===== Трекинг рейса (заказы с расчётом): лента статусов, ссылки для водителя и клиента ===== */
 const TRACK_ST = {loaded: 'Загрузился', moving: 'В пути', border: 'На границе', customs: 'Таможня', unloaded: 'Выгрузился', delay: 'Задержка', note: 'Заметка'};
-const TRACK_ST_CLIENT = {loaded: 'Загружен', moving: 'В пути', border: 'На границе', customs: 'Таможня', unloaded: 'Выгружен', delay: 'Задержка'};
+const TRACK_ST_CLIENT = {loaded: 'Завантажено', moving: 'В дорозі', border: 'На кордоні', customs: 'Митниця', unloaded: 'Розвантажено', delay: 'Затримка'};
+// Тексты для водителя и клиента — на украинском (страницы без входа и сообщения).
+const TRACK_ST_DRV = {loaded: 'Завантажився', moving: 'В дорозі', border: 'На кордоні', customs: 'Митниця', unloaded: 'Розвантажився', delay: 'Затримка'};
 const TRACK_DRIVER_BTNS = ['loaded', 'border', 'customs', 'unloaded', 'delay'];
 const TRACK_SILENT_H = 12;
 const fdt = (v) => { if (!v) return '—'; const d = new Date(v); return isNaN(d) ? '—' : d.toLocaleString('ru-RU', {day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit'}).replace(',', ''); };
@@ -3927,8 +3929,8 @@ async function mountTrack(boxId, dealId) {
       try {
         const k = st.link || await ensure();
         const d = dealState && dealState.deal || {};
-        const txt = 'Добрый день' + (k.driver_name ? ', ' + k.driver_name : '') + '! Рейс ' + (d.title || '') + (d.start_date ? ', загрузка ' + fdate(d.start_date) : '') +
-          '. Отмечайте, пожалуйста, статус рейса по ссылке (одна ссылка на весь рейс): ' + trackUrl('r', k.driver_token);
+        const txt = 'Добрий день' + (k.driver_name ? ', ' + k.driver_name : '') + '! Рейс ' + (d.title || '') + (d.start_date ? ', завантаження ' + fdate(d.start_date) : '') +
+          '. Будь ласка, відмічайте статус рейсу за посиланням (одне посилання на весь рейс): ' + trackUrl('r', k.driver_token);
         const ok = await copyText(txt);
         say(ok ? '<div class="okbox">Сообщение скопировано. Вставьте его водителю в Viber.</div>' : '<div class="warnbox">Скопируйте вручную:<br>' + esc(txt) + '</div>');
       } catch (err) { say('<div class="err">Не получилось: ' + esc(err.message) + '</div>'); }
@@ -3937,7 +3939,7 @@ async function mountTrack(boxId, dealId) {
       try {
         const k = st.link || await ensure();
         const d = dealState && dealState.deal || {};
-        const txt = 'Статус вашего груза' + (d.title ? ' (' + d.title + ')' : '') + ' здесь: ' + trackUrl('t', k.client_token);
+        const txt = 'Статус вашого вантажу' + (d.title ? ' (' + d.title + ')' : '') + ' тут: ' + trackUrl('t', k.client_token);
         const ok = await copyText(txt);
         say(ok ? '<div class="okbox">Ссылка для клиента скопирована.</div>' : '<div class="warnbox">Скопируйте вручную:<br>' + esc(txt) + '</div>');
       } catch (err) { say('<div class="err">Не получилось: ' + esc(err.message) + '</div>'); }
@@ -3995,11 +3997,11 @@ function pubShell(html) {
   if (!p) { p = document.createElement('div'); p.id = 'pub'; document.body.insertBefore(p, $('modalRoot')); }
   p.innerHTML = '<div class="pubw"><div class="pubbrand">TradeWay</div>' + html + '</div>';
 }
-const pubBad = () => pubShell('<div class="pubcard"><h1>Ссылка не работает</h1><p class="muted">Проверьте ссылку или напишите менеджеру TradeWay.</p></div>');
+const pubBad = () => pubShell('<div class="pubcard"><h1>Посилання не працює</h1><p class="muted">Перевірте посилання або напишіть менеджеру TradeWay.</p></div>');
 // Город по координатам (OpenStreetMap). Не получилось — отправим без города.
 async function cityByGeo(lat, lon) {
   try {
-    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=ru&lat=' + lat + '&lon=' + lon);
+    const r = await fetch('https://nominatim.openstreetmap.org/reverse?format=json&zoom=10&accept-language=uk&lat=' + lat + '&lon=' + lon);
     const j = await r.json(), a = j.address || {};
     return a.city || a.town || a.village || a.municipality || a.county || a.state || null;
   } catch (e) { return null; }
@@ -4010,20 +4012,20 @@ const getGeo = () => new Promise((res) => {
 });
 async function renderDriverPage(token) {
   let v;
-  try { v = await pubRpc('track_driver_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Нет связи</h1><p class="muted">Проверьте интернет и обновите страницу.</p></div>'); }
+  try { v = await pubRpc('track_driver_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Немає звʼязку</h1><p class="muted">Перевірте інтернет і оновіть сторінку.</p></div>'); }
   if (!v) return pubBad();
   const done = new Set((v.events || []).map((x) => x.status));
   const last = (v.events || [])[0];
-  pubShell('<div class="pubcard"><h1>Рейс ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Загрузка ' + fdate(v.start_date) : '') + '</div>' +
-    '<div class="pubbtns">' + TRACK_DRIVER_BTNS.map((k) => '<button type="button" class="pubbtn' + (done.has(k) && k !== 'delay' ? ' done' : '') + '" data-st="' + k + '">' + (done.has(k) && k !== 'delay' ? '✓ ' : '') + TRACK_ST[k] + '</button>').join('') +
-      '<button type="button" class="pubbtn loc" data-st="moving">Отправить где я</button></div>' +
-    '<label for="pubCity" class="muted" style="font-weight:400;margin-top:14px">Город (если не получается отправить геопозицию)</label><input id="pubCity" placeholder="Например: Ягодин">' +
-    '<div id="pubMsg" role="status" class="pubmsg">' + (last ? 'Последняя отметка: ' + esc(TRACK_ST[last.status] || '') + (last.city ? ', ' + esc(last.city) : '') + ' · ' + fdt(last.at) : 'Отметок пока нет') + '</div></div>');
+  pubShell('<div class="pubcard"><h1>Рейс ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Завантаження ' + fdate(v.start_date) : '') + '</div>' +
+    '<div class="pubbtns">' + TRACK_DRIVER_BTNS.map((k) => '<button type="button" class="pubbtn' + (done.has(k) && k !== 'delay' ? ' done' : '') + '" data-st="' + k + '">' + (done.has(k) && k !== 'delay' ? '✓ ' : '') + TRACK_ST_DRV[k] + '</button>').join('') +
+      '<button type="button" class="pubbtn loc" data-st="moving">Надіслати, де я</button></div>' +
+    '<label for="pubCity" class="muted" style="font-weight:400;margin-top:14px">Місто (якщо не вдається надіслати геопозицію)</label><input id="pubCity" placeholder="Наприклад: Ягодин">' +
+    '<div id="pubMsg" role="status" class="pubmsg">' + (last ? 'Остання відмітка: ' + esc(TRACK_ST_DRV[last.status] || '') + (last.city ? ', ' + esc(last.city) : '') + ' · ' + fdt(last.at) : 'Відміток поки немає') + '</div></div>');
   document.querySelectorAll('#pub [data-st]').forEach((b) => {
     b.onclick = async () => {
       const status = b.getAttribute('data-st');
       document.querySelectorAll('#pub [data-st]').forEach((x) => { x.disabled = true; });
-      $('pubMsg').textContent = 'Отправляю...';
+      $('pubMsg').textContent = 'Надсилаю...';
       const geo = await getGeo();
       let city = $('pubCity').value.trim() || null;
       if (!city && geo) city = await cityByGeo(geo.lat, geo.lon);
@@ -4031,24 +4033,24 @@ async function renderDriverPage(token) {
       try { r = await pubRpc('track_driver_post', {p_token: token, p_status: status, p_city: city, p_lat: geo ? geo.lat : null, p_lon: geo ? geo.lon : null, p_note: null}); } catch (e) { r = {ok: false, error: 'net'}; }
       if (!r || !r.ok) {
         document.querySelectorAll('#pub [data-st]').forEach((x) => { x.disabled = false; });
-        $('pubMsg').textContent = r && r.error === 'too_many' ? 'Слишком много отметок за час. Попробуйте позже.' : 'Не отправилось. Проверьте интернет и нажмите ещё раз.';
+        $('pubMsg').textContent = r && r.error === 'too_many' ? 'Забагато відміток за годину. Спробуйте пізніше.' : 'Не надіслалося. Перевірте інтернет і натисніть ще раз.';
         return;
       }
-      renderDriverPage(token).then(() => { if ($('pubMsg')) $('pubMsg').textContent = 'Отправлено: ' + TRACK_ST[status] + (city ? ', ' + city : '') + '. Спасибо!'; });
+      renderDriverPage(token).then(() => { if ($('pubMsg')) $('pubMsg').textContent = 'Надіслано: ' + (status === 'moving' ? 'В дорозі' : TRACK_ST_DRV[status]) + (city ? ', ' + city : '') + '. Дякуємо!'; });
     };
   });
 }
 async function renderClientPage(token) {
   let v;
-  try { v = await pubRpc('track_client_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Нет связи</h1><p class="muted">Проверьте интернет и обновите страницу.</p></div>'); }
+  try { v = await pubRpc('track_client_view', {p_token: token}); } catch (e) { return pubShell('<div class="pubcard"><h1>Немає звʼязку</h1><p class="muted">Перевірте інтернет і оновіть сторінку.</p></div>'); }
   if (!v) return pubBad();
   const ev = v.events || [], last = ev[ev.length - 1];
   const steps = ev.map((x) => '<div class="pubstep"><span class="dot"></span><div>' + esc(TRACK_ST_CLIENT[x.status] || x.status) + '<div class="muted">' + esc((x.city ? x.city + ' · ' : '') + fdt(x.at)) + '</div></div></div>').join('') +
-    (last && last.status === 'unloaded' ? '' : '<div class="pubstep"><span class="dot no"></span><div class="muted">Выгрузка</div></div>');
-  pubShell('<div class="pubcard"><h1>Заказ ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Загрузка ' + fdate(v.start_date) : '') + (v.end_date ? ' · выгрузка ' + fdate(v.end_date) : '') + '</div>' +
-    '<div style="margin:14px 0 6px"><span class="chip' + (last && last.status === 'delay' ? ' warn' : '') + '">' + esc(last ? (TRACK_ST_CLIENT[last.status] || last.status) : 'Ожидает загрузки') + '</span></div>' +
-    (last ? '<div>' + esc((last.city ? last.city + ' · ' : '') + 'обновлено ' + fdt(last.at)) + '</div>' : '') +
-    '<div class="pubsteps">' + steps + '</div><button type="button" class="pubbtn" id="pubRefresh" style="margin-top:16px">Обновить</button></div>');
+    (last && last.status === 'unloaded' ? '' : '<div class="pubstep"><span class="dot no"></span><div class="muted">Розвантаження</div></div>');
+  pubShell('<div class="pubcard"><h1>Замовлення ' + esc(v.title || '') + '</h1><div class="muted">' + (v.start_date ? 'Завантаження ' + fdate(v.start_date) : '') + (v.end_date ? ' · розвантаження ' + fdate(v.end_date) : '') + '</div>' +
+    '<div style="margin:14px 0 6px"><span class="chip' + (last && last.status === 'delay' ? ' warn' : '') + '">' + esc(last ? (TRACK_ST_CLIENT[last.status] || last.status) : 'Очікує завантаження') + '</span></div>' +
+    (last ? '<div>' + esc((last.city ? last.city + ' · ' : '') + 'оновлено ' + fdt(last.at)) + '</div>' : '') +
+    '<div class="pubsteps">' + steps + '</div><button type="button" class="pubbtn" id="pubRefresh" style="margin-top:16px">Оновити</button></div>');
   $('pubRefresh').onclick = () => renderClientPage(token);
 }
 // Если открыта ссылка водителя или клиента, CRM не грузится и вход не нужен.
