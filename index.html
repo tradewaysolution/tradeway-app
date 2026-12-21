@@ -306,6 +306,23 @@ tr.total td{font-weight:600;border-top:2px solid var(--line)}
 .delask{display:inline-flex;gap:4px}
 .delask .btn{padding:3px 8px;font-size:12px;border-radius:6px}
 .delask .btn.del{background:#B42318}
+/* «Ещё ▾» в карточке заказа и окно удаления */
+.more{position:relative;flex:0 0 auto}
+.side-acts .more .btn{flex:none}
+.moremenu{position:absolute;right:0;bottom:calc(100% + 6px);min-width:200px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(20,33,61,.16);padding:6px;z-index:5}
+.moremenu button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;padding:9px 12px;font-size:14px;font-family:inherit;color:var(--ink);cursor:pointer}
+.moremenu button:hover,.moremenu button:focus-visible{background:var(--bg)}
+.moremenu button.danger{color:#B42318}
+.moremenu button.danger:hover,.moremenu button.danger:focus-visible{background:#FCEBEB}
+.btn.danger{background:#B42318}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.modal.dd{max-width:480px}
+.modal.dd ul{margin:0;padding-left:20px;font-size:14px;line-height:1.6}
+.modal.dd .muted{color:var(--muted);font-size:13px}
+.modal.dd .ddck{display:flex;gap:10px;align-items:flex-start;font-size:14px;cursor:pointer}
+.modal.dd .ddck input{width:18px;height:18px;margin:1px 0 0;flex:none}
+.modal.dd .acts{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+@media (max-width:640px){.overlay.ddov{padding:0;align-items:flex-end}.modal.dd{max-width:none;border-radius:14px 14px 0 0;max-height:96vh}.modal.dd .acts .btn{flex:1 1 auto}}
 .lines tr.noqty td{background:#FFF6CC}
 .qhint{display:block;white-space:normal;font-size:10.5px;line-height:1.25;color:var(--warn);max-width:110px;margin-left:auto;text-align:right}
 .qhint:empty{display:none}
@@ -1358,6 +1375,108 @@ async function renderDeal(id, okMsg) {
   drawDeal(okMsg);
 }
 
+/* ----- Удаление заказа: меню «Ещё ▾» → окно с подтверждением ----- */
+// Меню закрывается по клику мимо, по Esc и при выборе пункта.
+function bindDealMore() {
+  const btn = $('dMore'), menu = $('dMoreMenu');
+  const close = () => { menu.classList.add('hidden'); btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('click', outside, true); document.removeEventListener('keydown', onKey); };
+  const outside = (e) => { if (!e.target.closest || !e.target.closest('.more')) close(); };
+  const onKey = (e) => { if (e.key === 'Escape') { close(); btn.focus(); } };
+  btn.onclick = () => {
+    if (!menu.classList.contains('hidden')) { close(); return; }
+    menu.classList.remove('hidden'); btn.setAttribute('aria-expanded', 'true');
+    document.addEventListener('click', outside, true); document.addEventListener('keydown', onKey);
+    $('dDelete').focus();
+  };
+  $('dDelete').onclick = () => { close(); openDealDelete(); };
+}
+
+// Что мешает удалить: платежи (по заказу или по его строкам) и рейсы из trips. Всегда спрашиваем базу, а не экран.
+async function dealDeleteBlockers(id) {
+  const ls = await db.from('deal_lines').select('id').eq('deal_id', id);
+  if (ls.error) throw ls.error;
+  const lineIds = ls.data.map((x) => x.id);
+  const [p1, p2, tr] = await Promise.all([
+    db.from('payments').select('id').eq('deal_id', id),
+    lineIds.length ? db.from('payments').select('id').in('deal_line_id', lineIds) : Promise.resolve({data: [], error: null}),
+    db.from('trips').select('id').eq('deal_id', id)
+  ]);
+  for (const r of [p1, p2, tr]) if (r.error) throw r.error;
+  const pays = new Set(p1.data.map((x) => x.id).concat(p2.data.map((x) => x.id)));
+  return {lines: lineIds.length, payments: pays.size, trips: tr.data.length};
+}
+
+// Окно в стиле сайта: Esc и клик по фону закрывают (пока не идёт удаление).
+function ddOpen(html) {
+  const st = {busy: false};
+  const close = () => { if (st.busy) return; $('modalRoot').innerHTML = ''; document.removeEventListener('keydown', onKey); };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  $('modalRoot').innerHTML = '<div class="overlay ddov" id="ddOv"><div class="modal dd" role="dialog" aria-modal="true" id="ddBox">' + html + '</div></div>';
+  document.addEventListener('keydown', onKey);
+  $('ddOv').onclick = (e) => { if (e.target.id === 'ddOv') close(); };
+  st.close = close;
+  st.set = (h) => { $('ddBox').innerHTML = h; };
+  return st;
+}
+const plural = (n, one, few, many) => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many); };
+
+function ddBlockedHtml(b) {
+  const what = [b.payments ? plural(b.payments, 'платёж', 'платежа', 'платежей') : '', b.trips ? plural(b.trips, 'рейс', 'рейса', 'рейсов') + ' из старой таблицы' : ''].filter(Boolean).join(' и ');
+  return '<h2>Заказ нельзя удалить</h2>' +
+    '<div>У заказа есть ' + esc(what) + '. Пока они привязаны, заказ удалить нельзя, иначе потеряется история оплат.</div>' +
+    (b.payments ? '<div class="muted">Если платёж внесён по ошибке, сначала удалите его в блоке оплаты (Финансы → Платежи), потом удалите заказ.</div>' : '') +
+    (b.trips ? '<div class="muted">Сначала отвяжите рейс от этого заказа.</div>' : '') +
+    '<div class="acts"><button class="btn" type="button" id="ddOk">Понятно</button></div>';
+}
+
+async function openDealDelete() {
+  const s = dealState, id = s.id, title = s.deal.title || 'Без названия';
+  const dlg = ddOpen('<h2>Удалить заказ?</h2><div class="muted">Проверяю, что привязано к заказу…</div>');
+  const showBlocked = (b) => { dlg.set(ddBlockedHtml(b)); $('ddOk').onclick = dlg.close; $('ddOk').focus(); };
+  const showFail = (msg) => { dlg.set('<h2>Удалить заказ?</h2><div class="err">' + esc(msg) + '</div><div class="acts"><button class="btn ghost" type="button" id="ddOk">Закрыть</button></div>'); $('ddOk').onclick = dlg.close; };
+  let b, docs, track;
+  try {
+    const [bb, dd, tl] = await Promise.all([
+      dealDeleteBlockers(id),
+      db.from('documents').select('id').eq('deal_id', id),
+      db.from('track_links').select('deal_id').eq('deal_id', id)
+    ]);
+    if (dd.error) throw dd.error;
+    b = bb; docs = dd.data.length; track = !tl.error && tl.data.length > 0;   // нет таблицы трекинга — не мешает
+  } catch (e) { showFail('Не удалось проверить заказ: ' + (e.message || e)); return; }
+  if (!$('ddBox')) return;   // окно уже закрыли
+  if (b.payments || b.trips) { showBlocked(b); return; }
+  dlg.set('<h2>Удалить заказ?</h2>' +
+    '<div>Удалится навсегда, вернуть будет нельзя:</div><ul>' +
+      '<li>карточка заказа «' + esc(title) + '»</li>' +
+      '<li>' + (b.lines ? plural(b.lines, 'строка', 'строки', 'строк') + ' расчёта' : 'строк расчёта нет') + '</li>' +
+      (docs ? '<li>' + plural(docs, 'документ', 'документа', 'документов') + ' в карточке <span class="muted">(файлы на Google Drive останутся)</span></li>' : '') +
+      (track ? '<li>трекинг: ссылки водителя и клиента перестанут работать, история отметок удалится</li>' : '') +
+    '</ul>' +
+    '<label class="ddck"><input type="checkbox" id="ddAgree"> Понимаю, что заказ удалится без возможности восстановления</label>' +
+    '<div id="ddErr" class="err hidden"></div>' +
+    '<div class="acts"><button class="btn ghost" type="button" id="ddCancel">Отмена</button><button class="btn danger" type="button" id="ddGo" disabled>Удалить заказ</button></div>');
+  $('ddCancel').onclick = dlg.close;
+  $('ddAgree').onchange = (e) => { $('ddGo').disabled = !e.target.checked; };
+  $('ddCancel').focus();
+  $('ddGo').onclick = async () => {
+    const err = (msg) => { dlg.busy = false; $('ddErr').textContent = msg; $('ddErr').classList.remove('hidden'); $('ddGo').disabled = !$('ddAgree').checked; $('ddCancel').disabled = false; $('ddGo').textContent = 'Удалить заказ'; };
+    dlg.busy = true; $('ddGo').disabled = true; $('ddCancel').disabled = true; $('ddGo').textContent = 'Удаляю…'; $('ddErr').classList.add('hidden');
+    try {
+      const again = await dealDeleteBlockers(id);   // за это время мог появиться платёж
+      if (again.payments || again.trips) { dlg.busy = false; showBlocked(again); return; }
+      const r = await db.from('deals').delete().eq('id', id).select('id');
+      if (r.error) { err('Не удалось удалить: ' + r.error.message); return; }
+      if (!r.data || !r.data.length) { err('Не удалось удалить: заказ не найден или нет прав на удаление.'); return; }
+    } catch (e) { err('Не удалось удалить: ' + (e.message || e)); return; }
+    dlg.busy = false; dlg.close();
+    dealState = null;
+    await loadOrders().catch(() => { ordersLoadedAt = 0; });
+    ordersOkMsg = 'Заказ «' + title + '» удалён.';
+    location.hash = '#/orders';
+  };
+}
+
 // saleVat: у заказа отмечено «С НДС 20%» — ставка продажи в поле с НДС, в базе без НДС.
 function dealLineRow(l, saleVat) {
   const shown = (f) => f === 'cost_rate' ? vatShow(l[f], !!l.vat) : vatShow(l[f], saleVat === true);
@@ -1429,6 +1548,8 @@ function drawDeal(okMsg) {
         '<div style="grid-column:1/-1"><label for="dOrd">№ заявки клиенту</label><input id="dOrd" value="' + val(qiNotesOrderNo(d.notes)) + '" placeholder="напр. 8"></div></div></div>' +
       '<div id="dMiss"></div><div id="dVet"></div><div id="dWarn"></div>' +
       '<div class="side-acts"><button class="btn" id="dSave" type="button">Сохранить</button>' +
+        '<div class="more"><button class="btn ghost" id="dMore" type="button" aria-haspopup="menu" aria-expanded="false">Ещё ▾</button>' +
+        '<div class="moremenu hidden" id="dMoreMenu" role="menu"><button type="button" role="menuitem" class="danger" id="dDelete">Удалить заказ…</button></div></div>' +
 '</div>' +
     '</aside></div></div>';
 
@@ -1491,6 +1612,7 @@ function drawDeal(okMsg) {
     if (!c) $('dLines').querySelector('tr[data-key="' + l.key + '"] [data-f="name"]').focus();
   };
   $('dSave').onclick = () => saveDeal(false);
+  bindDealMore();
   $('dStatus').onchange = (e) => { d.status = e.target.value; };
   updateDealCalc();
   paintDealMiss();
