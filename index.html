@@ -17,15 +17,21 @@ a{color:var(--navy)}
 button{font-family:inherit}
 .hidden{display:none!important}
 /* login */
-.login-wrap{min-height:100vh;display:flex;flex-wrap:wrap}
-.login-left{flex:1 1 420px;background:var(--navy);color:#fff;padding:64px;display:flex;flex-direction:column;justify-content:space-between;gap:40px}
-.login-left h1{margin:0;font-size:40px;line-height:1.15;font-weight:600;letter-spacing:-.8px;max-width:460px}
-.login-left p{margin:0;font-size:17px;line-height:1.5;color:#C9D6E8;max-width:460px}
-.login-right{flex:1 1 420px;display:flex;align-items:center;justify-content:center;padding:48px}
+.login-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:48px 16px}
 .login-card{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:36px;display:flex;flex-direction:column;gap:18px}
 .login-card h2{margin:0;font-size:24px;font-weight:600}
+.login-card p{margin:0;font-size:14px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}
+.login-card .lrow{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.linkbtn{border:0;background:none;padding:0;font-size:13px;font-weight:500;color:var(--navy);cursor:pointer}
+.linkbtn:hover{text-decoration:underline}
+.login-card>.linkbtn{align-self:center}
+.okc{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:var(--okbg);color:var(--ok);font-size:24px;font-weight:600}
+.pwrules{list-style:none;margin:8px 0 0;padding:0;font-size:13px;line-height:1.6;color:var(--muted)}
+.pwrules li::before{content:"○ "}
+.pwrules li.y{color:var(--ok)}
+.pwrules li.y::before{content:"✓ "}
+@media (max-width:640px){.login-card{padding:28px 20px}}
 .brand{display:flex;align-items:center;gap:12px;font-size:20px;font-weight:600}
-.brand span{font-weight:400;color:#C9D6E8}
 /* shell */
 .shell{min-height:100vh;display:flex;flex-wrap:wrap}
 .side{flex:0 0 220px;background:var(--card);border-right:1px solid var(--line);padding:24px 16px;display:flex;flex-direction:column;gap:24px}
@@ -368,22 +374,47 @@ ul.plain{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
 <body>
 
 <div id="login" class="login-wrap hidden">
-  <div class="login-left">
-    <div class="brand">TradeWay <span>Solution</span></div>
+  <form id="loginForm" class="login-card">
+    <h2>Вход</h2>
+    <div id="loginErr" class="err hidden" role="alert"></div>
+    <div><label for="email">Почта</label><input id="email" type="email" autocomplete="username" required></div>
     <div>
-      <h1>Рейсы, документы и акциз в одном месте</h1>
-      <p style="margin-top:20px">CRM для международного экспедитора. Рейс в центре: вокруг него клиент, перевозчик, деньги и документы.</p>
+      <div class="lrow"><label for="password">Пароль</label><button type="button" class="linkbtn" id="forgotLink">Забыли пароль?</button></div>
+      <input id="password" type="password" autocomplete="current-password" required>
     </div>
-    <div style="font-size:14px;color:#C9D6E8">Доступ только по логину</div>
+    <button class="btn" type="submit" id="loginBtn">Войти</button>
+  </form>
+  <form id="forgotForm" class="login-card hidden">
+    <h2>Забыли пароль?</h2>
+    <p>Введи почту, и мы пришлём ссылку, чтобы задать новый пароль.</p>
+    <div id="forgotErr" class="err hidden" role="alert"></div>
+    <div><label for="forgotEmail">Почта</label><input id="forgotEmail" type="email" autocomplete="username" required></div>
+    <button class="btn" type="submit" id="forgotBtn">Прислать ссылку</button>
+    <button type="button" class="linkbtn" data-back>← Назад ко входу</button>
+  </form>
+  <div id="sentCard" class="login-card hidden">
+    <div class="okc" aria-hidden="true">✓</div>
+    <h2>Проверь почту</h2>
+    <p id="sentText" role="status"></p>
+    <button type="button" class="linkbtn" data-back>← Назад ко входу</button>
   </div>
-  <div class="login-right">
-    <form id="loginForm" class="login-card">
-      <h2>Вход</h2>
-      <div id="loginErr" class="err hidden"></div>
-      <div><label for="email">Email</label><input id="email" type="email" autocomplete="username" required></div>
-      <div><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required></div>
-      <button class="btn" type="submit" id="loginBtn">Войти</button>
-    </form>
+  <form id="newPassForm" class="login-card hidden">
+    <h2>Новый пароль</h2>
+    <p id="newPassFor"></p>
+    <input id="newPassUser" class="hidden" type="text" autocomplete="username" readonly tabindex="-1" aria-hidden="true">
+    <div id="newPassErr" class="err hidden" role="alert"></div>
+    <div>
+      <label for="newPass1">Новый пароль</label><input id="newPass1" type="password" autocomplete="new-password" aria-describedby="pwRules" required>
+      <ul class="pwrules" id="pwRules"><li id="pwLen">не короче 8 символов</li><li id="pwDigit">есть цифра</li></ul>
+    </div>
+    <div><label for="newPass2">Повтори пароль</label><input id="newPass2" type="password" autocomplete="new-password" required></div>
+    <button class="btn" type="submit" id="newPassBtn">Сохранить и войти</button>
+  </form>
+  <div id="staleCard" class="login-card hidden">
+    <h2 id="staleTitle"></h2>
+    <p id="staleText" role="alert"></p>
+    <button type="button" class="btn" id="staleBtn"></button>
+    <button type="button" class="linkbtn" data-back>← Назад ко входу</button>
   </div>
 </div>
 
@@ -443,6 +474,24 @@ async function sbFetch(input, init) {
   }
   return res;
 }
+/* ----- Ссылка из письма «Новый пароль» -----
+   Supabase возвращает человека на сайт с токенами в адресе (#access_token=...&type=recovery)
+   или с ошибкой (#error_code=otp_expired). Запоминаем это до createClient: он сам разберёт
+   токены и сотрёт их из адреса. Адрес с ошибкой чистим сразу, иначе клиент закроет и обычный вход.
+   Режим PKCE (?code=...) не используем: такая ссылка открывается только в том браузере,
+   где её просили, а письмо часто открывают на телефоне. */
+const RESET_URL = 'https://tradewaysolution.github.io/tradeway-app/?reset=1';
+const RESET_FLAG = 'tw-recovery';   // метка вкладки: пришли по ссылке, но пароль ещё не сменили
+const resetFlag = {
+  get: () => { try { return sessionStorage.getItem(RESET_FLAG) === '1'; } catch (e) { return false; } },
+  set: (on) => { try { if (on) sessionStorage.setItem(RESET_FLAG, '1'); else sessionStorage.removeItem(RESET_FLAG); } catch (e) { /* хранилище недоступно */ } }
+};
+const arrival = (() => {
+  const q = new URLSearchParams(location.search), h = new URLSearchParams(location.hash.slice(1));
+  const bad = [q, h].some((x) => x.has('error_code') || x.has('error_description'));
+  if (bad) history.replaceState(null, '', location.pathname);
+  return {bad: bad, recovery: !bad && h.has('access_token') && h.get('type') === 'recovery', reset: q.get('reset') === '1'};
+})();
 const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {global: {fetch: sbFetch}});
 
 // Короткий технический код для сообщения об ошибке: HTTP 503, TIMEOUT, NETWORK...
@@ -4299,10 +4348,16 @@ async function enterApp() {
   return retryAll();
 }
 
-function enterLogin(msg) {
+// Экраны без входа: вход, «Забыли пароль?», «Проверь почту», «Новый пароль», «Ссылка устарела».
+const AUTH_CARDS = ['loginForm', 'forgotForm', 'sentCard', 'newPassForm', 'staleCard'];
+function showAuth(id) {
   viewSeq++;   // всё, что ещё грузилось, больше ничего не нарисует
   $('app').classList.add('hidden');
   $('login').classList.remove('hidden');
+  AUTH_CARDS.forEach((x) => $(x).classList.toggle('hidden', x !== id));
+}
+function enterLogin(msg) {
+  showAuth('loginForm');
   const box = $('loginErr');
   if (msg) { box.textContent = msg; box.classList.remove('hidden'); } else box.classList.add('hidden');
 }
@@ -4333,7 +4388,11 @@ function sessionExpired() {
   if ($('app').classList.contains('hidden')) return;   // уже на экране входа
   leaveApp('Сессия истекла, войдите снова');
 }
-db.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT') sessionExpired(); });
+db.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') sessionExpired();
+  // Событие приходит и в другие открытые вкладки CRM. Там работу не прерываем.
+  if (event === 'PASSWORD_RECOVERY' && arrival.recovery && session && $('app').classList.contains('hidden')) openNewPass(session.user.email);
+});
 
 $('loginForm').onsubmit = async (e) => {
   e.preventDefault();
@@ -4341,10 +4400,97 @@ $('loginForm').onsubmit = async (e) => {
   const btn = $('loginBtn'); btn.disabled = true; btn.textContent = 'Входим...';
   const r = await db.auth.signInWithPassword({email: $('email').value.trim(), password: $('password').value});
   btn.disabled = false; btn.textContent = 'Войти';
-  if (r.error) { box.textContent = 'Не удалось войти. Проверьте email и пароль.'; box.classList.remove('hidden'); return; }
+  if (r.error) { box.textContent = 'Не удалось войти. Проверьте почту и пароль.'; box.classList.remove('hidden'); return; }
   $('password').value = '';
   enterApp();
 };
+
+/* ----- Восстановление пароля ----- */
+const isNetErr = (e) => !!e && (e.name === 'AuthRetryableFetchError' || FAIL_CODES.includes(e.code));
+const NET_MSG = 'Нет связи с сервером. Проверь интернет и попробуй ещё раз.';
+function showErr(id, msg) { $(id).textContent = msg || ''; $(id).classList.toggle('hidden', !msg); }
+// Убираем из адреса ?reset=1 и всё, что пришло из письма.
+function endReset() { resetFlag.set(false); history.replaceState(null, '', location.pathname); }
+
+function openForgot() {
+  $('forgotEmail').value = $('email').value.trim();
+  showErr('forgotErr');
+  showAuth('forgotForm');
+  $('forgotEmail').focus();
+}
+$('forgotLink').onclick = openForgot;
+document.querySelectorAll('#login [data-back]').forEach((b) => { b.onclick = () => { if (arrival.recovery || arrival.reset) endReset(); enterLogin(); }; });
+$('forgotForm').onsubmit = async (e) => {
+  e.preventDefault();
+  showErr('forgotErr');
+  const email = $('forgotEmail').value.trim();
+  const btn = $('forgotBtn'); btn.disabled = true; btn.textContent = 'Отправляем...';
+  let err;
+  try { err = (await db.auth.resetPasswordForEmail(email, {redirectTo: RESET_URL})).error; } catch (x) { err = x; }
+  btn.disabled = false; btn.textContent = 'Прислать ссылку';
+  if (err && (err.status === 429 || /rate.?limit/i.test((err.code || '') + ' ' + (err.message || '')))) return showErr('forgotErr', 'Слишком много запросов, попробуй через час');
+  if (isNetErr(err)) return showErr('forgotErr', NET_MSG);
+  // Остальные ошибки человеку не показываем: по ним можно понять, есть ли такая почта в CRM.
+  if (err) console.warn('reset password:', err);
+  $('email').value = email;
+  $('sentText').textContent = 'Если ' + email + ' есть в CRM, туда пришло письмо со ссылкой. Ссылка работает 1 час. Не видно письма — загляни в «Спам».';
+  showAuth('sentCard');
+};
+
+function openNewPass(email) {
+  if (!$('newPassForm').classList.contains('hidden')) return;   // уже открыт: не стираем набранное
+  $('newPassForm').reset();
+  $('newPassUser').value = email || '';
+  $('newPassFor').textContent = email ? 'Для ' + email : '';
+  showErr('newPassErr'); checkNewPass();
+  showAuth('newPassForm');
+  $('newPass1').focus();
+}
+function checkNewPass() {
+  const v = $('newPass1').value, len = v.length >= 8, digit = /\d/.test(v);
+  $('pwLen').classList.toggle('y', len); $('pwDigit').classList.toggle('y', digit);
+  return len && digit;
+}
+$('newPass1').oninput = checkNewPass;
+$('newPassForm').onsubmit = async (e) => {
+  e.preventDefault();
+  showErr('newPassErr');
+  const pass = $('newPass1').value;
+  if (!checkNewPass()) { showErr('newPassErr', 'Пароль должен быть не короче 8 символов и с цифрой'); $('newPass1').focus(); return; }
+  if (pass !== $('newPass2').value) { showErr('newPassErr', 'Пароли не совпадают'); $('newPass2').focus(); return; }
+  const btn = $('newPassBtn'); btn.disabled = true; btn.textContent = 'Сохраняем...';
+  let err;
+  try { err = (await db.auth.updateUser({password: pass})).error; } catch (x) { err = x; }
+  btn.disabled = false; btn.textContent = 'Сохранить и войти';
+  if (err) {
+    if (isNetErr(err)) return showErr('newPassErr', NET_MSG);
+    if (err.code === 'same_password') return showErr('newPassErr', 'Это старый пароль, придумай новый');
+    if (err.code === 'weak_password') return showErr('newPassErr', 'Слишком простой пароль, придумай другой');
+    if (err.name === 'AuthSessionMissingError' || err.status === 401 || err.status === 403) return openStale();
+    console.warn('update password:', err);
+    return showErr('newPassErr', 'Не удалось сохранить пароль. Попробуй ещё раз.');
+  }
+  $('newPassForm').reset();
+  endReset();
+  enterApp();
+};
+
+function openStale() {
+  endReset();
+  $('staleTitle').textContent = 'Ссылка устарела';
+  $('staleText').textContent = 'Она работает 1 час и только один раз. Запроси новую, и мы пришлём её на почту.';
+  $('staleBtn').textContent = 'Прислать новую';
+  $('staleBtn').onclick = openForgot;
+  showAuth('staleCard');
+}
+// Ссылка, возможно, рабочая, но проверить её не вышло: адрес не трогаем, чтобы можно было повторить.
+function openResetOffline() {
+  $('staleTitle').textContent = 'Нет связи с сервером';
+  $('staleText').textContent = 'Не получилось проверить ссылку. Проверь интернет и попробуй ещё раз.';
+  $('staleBtn').textContent = 'Повторить';
+  $('staleBtn').onclick = () => location.reload();
+  showAuth('staleCard');
+}
 
 $('logoutBtn').onclick = () => leaveApp();
 window.addEventListener('hashchange', () => {
@@ -4355,8 +4501,22 @@ window.addEventListener('hashchange', () => {
 
 (async () => {
   if (publicRoute()) return;
-  let s = null;
-  try { s = (await db.auth.getSession()).data.session; } catch (e) { /* нет связи: просто покажем вход */ }
+  if (arrival.bad) return openStale();
+  // Сначала Supabase разбирает адрес (initialize), и только потом открываем страницы CRM.
+  let s = null, urlErr = null;
+  try { urlErr = (await db.auth.initialize()).error; s = (await db.auth.getSession()).data.session; } catch (e) { urlErr = urlErr || e; /* нет связи: просто покажем вход */ }
+  if (arrival.recovery) {
+    if (isNetErr(urlErr)) return openResetOffline();
+    if (urlErr || !s) return openStale();
+    resetFlag.set(true);
+    history.replaceState(null, '', location.pathname + '?reset=1');   // токены убраны, обновить страницу можно
+    return openNewPass(s.user.email);
+  }
+  if (arrival.reset) {
+    if (s && resetFlag.get()) return openNewPass(s.user.email);
+    if (!s) return openStale();
+    endReset();   // обычный вход, а в адресе остался ?reset=1
+  }
   if (s) enterApp(); else enterLogin();
 })();
 </script>
