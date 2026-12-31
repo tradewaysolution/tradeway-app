@@ -9,8 +9,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#F3F5F9,#11161F);--card:light-dark(#fff,#1A2130);--ink:light-dark(#1B2433,#E8ECF3);--mute:light-dark(#5E6676,#9AA3B2);--line:light-dark(#E3E7EF,#2A3242);--navy:light-dark(#1F3A5F,#8FA6C9);--acc:#E07A1F;--ok:light-dark(#1E7A4C,#5CC991);--okb:light-dark(#E3F4EA,#173326);--warn:light-dark(#9A5B00,#F0B45C);--warnb:light-dark(#FFF1DC,#3A2A12);--bad:light-dark(#B42318,#FF8A80);--badb:light-dark(#FDE7E5,#3A1A18);--blu:light-dark(#EEF2F8,#1E2738);--onnavy:light-dark(#fff,#11161F)}
-:root.embed{color-scheme:light}
+:root{color-scheme:light;--bg:light-dark(#F3F5F9,#11161F);--card:light-dark(#fff,#1A2130);--ink:light-dark(#1B2433,#E8ECF3);--mute:light-dark(#5E6676,#9AA3B2);--line:light-dark(#E3E7EF,#2A3242);--navy:light-dark(#1F3A5F,#8FA6C9);--acc:#E07A1F;--ok:light-dark(#1E7A4C,#5CC991);--okb:light-dark(#E3F4EA,#173326);--warn:light-dark(#9A5B00,#F0B45C);--warnb:light-dark(#FFF1DC,#3A2A12);--bad:light-dark(#B42318,#FF8A80);--badb:light-dark(#FDE7E5,#3A1A18);--blu:light-dark(#EEF2F8,#1E2738);--onnavy:light-dark(#fff,#11161F)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
@@ -45,7 +44,8 @@ button:disabled{cursor:default}
 .pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
 .p-plan{background:var(--blu);color:var(--navy)}.p-road,.p-done{background:var(--warnb);color:var(--warn)}.p-wh{background:var(--blu);color:var(--navy);border:1px solid var(--line)}.p-paid{background:var(--okb);color:var(--ok)}
 .mobl{display:none}
-@media(max-width:760px){
+@media(max-width:860px){.hd,.tr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) 92px 152px 84px;gap:8px;padding:0 14px}.hd{font-size:11px}.tr .dt{font-size:14px}}
+@media(max-width:700px){
  .hd{display:none}
  .tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 16px}
  .tr .nm{grid-column:1}.tr .pr{grid-column:2;grid-row:1}
@@ -159,7 +159,8 @@ button:disabled{cursor:default}
 <script>
 /* Кабинет клиента. Данные приходят только из функций базы portal_*: к таблицам страница не обращается.
    Режим просмотра для владельца CRM: client.html?preview=<id клиента> (&embed=1 — внутри раздела «Звірки»).
-   Доступ в этом режиме проверяет сама база, изменить в нём ничего нельзя. */
+   Доступ в этом режиме проверяет сама база. Менять здесь можно только марки; остальные поля владелец правит
+   в разделе «Звірки» самой CRM: она узнаёт об открытом рейсе через zvTrip и обновляет страницу через refresh. */
 const SUPABASE_URL = 'https://imwfzjeewbfseexumard.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_bz86mNhG0gcyqr67nFhq1Q_9FG6hhaz';
 const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
@@ -265,8 +266,6 @@ const nf = (n) => n.toLocaleString('uk-UA', {minimumFractionDigits: n % 1 ? 2 : 
 const money = (n, c) => nf(r2(n)) + '\u00a0' + esc(SIGN[c] || c);
 const fd = (s) => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : 'уточнюється';
 const fdt = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('uk-UA', {day: '2-digit', month: '2-digit', year: 'numeric'}) + ' ' + d.toLocaleTimeString('uk-UA', {hour: '2-digit', minute: '2-digit'}); };
-// Изменения со стороны компании подписываем её именем, а не почтой для входа в CRM.
-const who = (email) => /^tradeway\b/i.test(email || '') ? 'TradeWay' : (email || '');
 
 // «Бренд · Звідки → Куди · дата»; у рейсов по Украине бренда нет.
 function parseTitle(title) {
@@ -326,20 +325,19 @@ function drawHome() {
 
 /* ----- Екран рейсу ----- */
 const MARKS = ['Чекаємо', 'Відправлено', 'В дорозі', 'На складі'];
-const changed = (x) => x.marks_updated_at ? 'Змінено: ' + [who(x.marks_updated_by), fdt(x.marks_updated_at)].filter(Boolean).join(', ') : '';
+const changed = (x) => x.marks_updated_at ? 'Змінено: ' + [x.marks_updated_by, fdt(x.marks_updated_at)].filter(Boolean).join(', ') : '';
 function drawTrip(x) {
   const kv = (k, v) => '<div class="kv"><span>' + k + '</span>' + v + '</div>';
   const st = x.amount == null ? '<b class="dm">—</b>' : x.isPaid ? '<b class="okt">сплачено' + (x.paid_at ? ' ' + fd(x.paid_at) : '') + '</b>' : '<b' + (x.late ? ' class="bad"' : '') + '>не сплачено</b>';
   const pay = '<div class="card blk"><h3>Оплата</h3>' +
     kv('Сума' + (x.vat ? ' з ПДВ' : ''), '<b>' + (x.amount == null ? '<span class="dm">ще не виставлена</span>' : money(x.amount, x.currency)) + '</b>') +
     (x.due_date ? kv('Термін оплати', '<b' + (x.late ? ' class="bad"' : '') + '>' + fd(x.due_date) + '</b>') : '') +
-    (x.amount != null || x.paid ? kv('Сплачено', '<b>' + money(x.paid, x.currency) + '</b>') : '') + kv('Статус', st) + '</div>';
-  const off = PREVIEW ? ' disabled' : '';
+    (x.amount != null ? kv('Сплачено', '<b>' + money(x.paid, x.currency) + '</b>') : '') + kv('Статус', st) + '</div>';
   const marks = !x.excise ? '' : '<div class="card blk"><h3>Акцизні марки</h3><div class="stp" id="mkSt">' +
-    MARKS.map((s, i) => '<button type="button" data-st="' + i + '"' + off + '>' + s + '</button>').join('') + '</div>' +
-    '<label class="kv"><span>Кількість</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="вкажіть" id="mkQty" value="' + esc(x.marks_qty) + '"' + off + '></label>' +
+    MARKS.map((s, i) => '<button type="button" data-st="' + i + '">' + s + '</button>').join('') + '</div>' +
+    '<label class="kv"><span>Кількість</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="вкажіть" id="mkQty" value="' + esc(x.marks_qty) + '"></label>' +
     (x.client_comment ? '<div class="cm">' + esc(x.client_comment) + '</div>' : '') +
-    '<div class="mkf"><button type="button" class="save" id="mkSave"' + off + '>Зберегти</button><span class="small" id="mkWho" role="status">' + esc(changed(x)) + '</span></div>' +
+    '<div class="mkf"><button type="button" class="save" id="mkSave">Зберегти</button><span class="small" id="mkWho" role="status">' + esc(changed(x)) + '</span></div>' +
     '<div class="err" id="mkErr" role="alert" style="margin-top:10px" hidden></div></div>';
   const docs = !x.done ? '' : '<div class="card blk"><h3>Необхідні документи</h3>' + (x.missing_docs.length ?
     '<ul class="dl">' + x.missing_docs.map((d) => '<li><b class="bad">' + esc(d) + '</b></li>').join('') + '</ul>' : '<p class="okt" style="margin:0;font-weight:600">Усі документи є</p>') + '</div>';
@@ -349,11 +347,15 @@ function drawTrip(x) {
   $('back').onclick = () => { location.hash = ''; };
   if (x.excise) bindMarks(x);
 }
+let mkDraft = null;   // несохранённые марки: переживают обновление данных на открытом рейсе
 function bindMarks(x) {
   let st = x.marks_status == null ? 0 : x.marks_status;
+  if (mkDraft && mkDraft.id === x.id) { st = mkDraft.st; $('mkQty').value = mkDraft.qty; }
+  const draft = () => { mkDraft = {id: x.id, st: st, qty: $('mkQty').value}; };
+  $('mkQty').oninput = draft;
   const btns = Array.from($('mkSt').children);
   const paint = () => btns.forEach((b, i) => { b.className = i !== st ? '' : st === 3 ? 'on' : 'cur'; b.setAttribute('aria-pressed', String(i === st)); });
-  btns.forEach((b, i) => { b.onclick = () => { st = i; paint(); }; });
+  btns.forEach((b, i) => { b.onclick = () => { st = i; paint(); draft(); }; });
   paint();
   $('mkSave').onclick = async () => {
     showErr('mkErr');
@@ -363,6 +365,12 @@ function bindMarks(x) {
     let r;
     try { r = await db.rpc('portal_set_marks', {p_deal: x.id, p_status: sent, p_qty: qty}); } catch (e) { r = {error: e}; }
     if (!r.error) Object.assign(x, {marks_status: sent, marks_qty: qty, marks_updated_by: r.data.by, marks_updated_at: r.data.at});
+    if (!r.error && mkDraft && mkDraft.id === x.id && mkDraft.st === sent && mkDraft.qty.trim() === raw) mkDraft = null;
+    if (!r.error && PREVIEW && await refresh()) {
+      const now = openTrip();
+      if (now && now.id === x.id && $('mkWho')) $('mkWho').textContent = 'Збережено. ' + changed(now);
+      return;
+    }
     if (!btn.isConnected) return;   // уже открыт другой экран
     btn.disabled = false; btn.textContent = 'Зберегти';
     if (r.error) {
@@ -376,12 +384,19 @@ function bindMarks(x) {
 
 /* ----- Навігація: рейс живе в адресі (#r/<id>), тому кнопка «Назад» у телефоні працює ----- */
 let homeScroll = 0;
-function route() {
-  if (!data) return;
-  const m = location.hash.match(/^#r\/(.+)$/), x = m && trips.find((t) => t.id === m[1]);
-  if (x && $('trip').hidden) homeScroll = window.scrollY;
+const openTrip = () => { const m = location.hash.match(/^#r\/(.+)$/); return m && trips.find((t) => t.id === m[1]) || null; };
+function show() {
+  const x = openTrip();
   $('home').hidden = !!x; $('trip').hidden = !x;
   if (x) drawTrip(x); else $('trip').innerHTML = '';
+  if (EMBED) { try { window.parent.zvTrip(x ? x.id : ''); } catch (e) { /* открыто не в CRM */ } }
+}
+function route() {
+  if (!data) return;
+  const x = openTrip();
+  if (x && $('trip').hidden) homeScroll = window.scrollY;
+  mkDraft = null;
+  show();
   if (EMBED && x) { try { window.frameElement.scrollIntoView({block: 'start'}); } catch (e) { /* открыто не в CRM */ } }
   window.scrollTo(0, x ? 0 : homeScroll);
 }
@@ -428,6 +443,16 @@ $('xl').onclick = async () => {
 
 /* ----- Запуск ----- */
 async function sessionGone() { try { return !(await db.auth.getSession()).data.session; } catch (e) { return false; } }
+// Перечитать данные, не уходя с открытого экрана. Если рейс больше не показан клиенту, вернёмся к списку.
+async function refresh() {
+  let r;
+  try { r = PREVIEW ? await db.rpc('portal_for_client', {p_client: PREVIEW}) : await db.rpc('portal_me'); } catch (e) { r = {error: e}; }
+  if (r.error || !r.data) { console.warn('portal:', r.error); return false; }
+  data = r.data; trips = (data.trips || []).map(prepare);
+  if (!openTrip() && location.hash) history.replaceState(null, '', location.pathname + location.search);
+  drawHome(); show();
+  return true;
+}
 async function load() {
   showCard('wait');
   let r;
