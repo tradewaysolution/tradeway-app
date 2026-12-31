@@ -4321,13 +4321,14 @@ async function renderZvirky(id) {
   if (location.hash !== hash) return;
   const cur = r.data.find((c) => c.id === (id || zvLast));
   zvLast = cur ? cur.id : '';
+  // v=… у рамки: чтобы браузер не показывал старую страницу из памяти
   const url = cur ? 'client.html?preview=' + encodeURIComponent(cur.id) : '';
   $('view').innerHTML =
     '<div class="top"><div><h1>Звірки</h1></div></div>' +
     '<div class="zvbar"><div><label for="zvClient">Клиент</label><select id="zvClient"><option value="">— выберите клиента —</option>' +
       r.data.map((c) => '<option value="' + esc(c.id) + '"' + (cur && c.id === cur.id ? ' selected' : '') + '>' + esc(c.name) + (c.legal_name && c.legal_name !== c.name ? ' (' + esc(c.legal_name) + ')' : '') + '</option>').join('') + '</select></div>' +
       (cur ? '<a class="btn ghost" href="' + esc(url) + '" target="_blank" rel="noopener" style="text-decoration:none">Відкрити як клієнт</a>' : '') + '</div>' +
-    (cur ? '<iframe class="zvframe" id="zvFrame" title="Кабинет клиента" src="' + esc(url) + '&amp;embed=1"></iframe><div id="zvEdit"></div>' : '<div class="card"><div class="pad" style="padding:20px">Выберите клиента, чтобы увидеть его перевозки и звірку.</div></div>');
+    (cur ? '<iframe class="zvframe" id="zvFrame" title="Кабинет клиента" src="' + esc(url) + '&amp;embed=1&amp;v=' + Date.now() + '"></iframe><div id="zvEdit"></div>' : '<div class="card"><div class="pad" style="padding:20px">Выберите клиента, чтобы увидеть его перевозки и звірку.</div></div>');
   zvOpen = null;
   $('zvClient').onchange = (e) => { zvLast = ''; location.hash = '#/zvirky' + (e.target.value ? '/' + e.target.value : ''); };
   if (zvWatch) { zvWatch.disconnect(); zvWatch = null; }
@@ -4378,7 +4379,7 @@ async function zvSaveTrip(d, box) {
   $('zvErr').classList.add('hidden'); $('zvOk').textContent = '';
   if (d.client_amount != null && !(d.client_amount >= 0)) return fail('Проверьте поле «Сумма для клиента»: только цифры, без минуса.');
   btn.disabled = true; btn.textContent = 'Сохраняю...';
-  const row = {client_visible: !!d.client_visible, client_amount: d.client_amount == null ? null : d.client_amount, at_warehouse: !!d.at_warehouse,
+  const row = {cargo_excise: !!d.cargo_excise, client_visible: !!d.client_visible, client_amount: d.client_amount == null ? null : d.client_amount, at_warehouse: !!d.at_warehouse,
     client_comment: String(d.client_comment || '').trim() || null, missing_docs: d.missing_docs || []};
   let r;
   try { r = await db.from('deals').update(row).eq('id', d.id).select('id').single(); } catch (e) { r = {error: e}; }
@@ -4399,6 +4400,7 @@ function clientBlockHtml(d, noMarks) {
   return '<section class="card" aria-label="Для клиента"><h3 class="sm">Для клиента</h3><div class="cform">' +
     '<label class="ck"><input type="checkbox" id="cVis"' + (d.client_visible ? ' checked' : '') + '> Показывать клиенту</label>' +
     '<label class="ck"><input type="checkbox" id="cWh"' + (d.at_warehouse ? ' checked' : '') + '> Груз на складе в Варшаве</label>' +
+    (noMarks ? '<label class="ck"><input type="checkbox" id="cEx"' + (d.cargo_excise ? ' checked' : '') + '> Груз акцизный (нужны марки)</label>' : '') +
     '<div class="g"><div><label class="l" for="cAmt" id="cAmtL"></label><input id="cAmt" inputmode="decimal" value="' + esc(d.client_amount) + '" placeholder="—"></div>' + (noMarks ? '' :
       '<div><label class="l" for="cMk">Статус марок</label><select id="cMk"><option value="">— не указан —</option>' + MARKS_ST.map((x, i) => '<option value="' + i + '"' + (d.marks_status === i ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
       '<div><label class="l" for="cQty">Количество марок</label><input id="cQty" inputmode="numeric" value="' + esc(d.marks_qty) + '" placeholder="—"></div>') + '</div>' +
@@ -4419,6 +4421,7 @@ function bindClientBlock(d) {
   $('cVis').onchange = (e) => { d.client_visible = e.target.checked; paint(); };
   $('cWh').onchange = (e) => { d.at_warehouse = e.target.checked; paint(); };
   $('cAmt').oninput = (e) => { d.client_amount = numOrNull(e.target.value); paint(); };
+  if ($('cEx')) $('cEx').onchange = (e) => { d.cargo_excise = e.target.checked; };
   if ($('cMk')) $('cMk').onchange = (e) => { d.marks_status = e.target.value === '' ? null : Number(e.target.value); };
   if ($('cQty')) $('cQty').oninput = (e) => { d.marks_qty = numOrNull(e.target.value); };
   $('cCom').oninput = (e) => { d.client_comment = e.target.value; };
