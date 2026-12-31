@@ -155,6 +155,19 @@ pre{margin:8px 0 0;white-space:pre-wrap;word-break:break-word;font-size:12px;bac
 .dfields>.st{flex:1 1 112px}
 .dfields>.fx{flex:2 1 170px}
 .dfields>.vt{flex:2 1 200px}
+/* блок «Для клиента» и раздел «Звірки» */
+.cform{display:grid;gap:12px;padding:12px 14px 14px}
+.cform .ck{display:flex;align-items:center;gap:8px;margin:0;font-size:13px;font-weight:400;cursor:pointer}
+.cform .ck input{width:16px;height:16px;margin:0;flex:none}
+.cform .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:10px}
+.cform .l{font-size:12px;color:var(--muted);font-weight:500;margin-bottom:4px}
+.cform input:not([type=checkbox]),.cform select{padding:6px 8px;font-size:13px;border-radius:6px}
+.cform .hint{font-size:12px;color:var(--muted);line-height:1.4}
+.cform .hint:empty{display:none}
+.cform .docs{display:flex;flex-wrap:wrap;gap:8px 16px}
+.zvbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.zvbar>div{flex:0 1 360px}
+.zvframe{display:block;width:100%;height:480px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
 .dfields .hint{font-size:10.5px;color:var(--muted);margin-top:3px;line-height:1.3}
 .eq{display:block;font-size:11px;font-weight:400;color:var(--muted);white-space:nowrap}
 .dgrid{display:grid;gap:16px}
@@ -427,6 +440,7 @@ ul.plain{margin:4px 0 0;padding-left:18px;font-size:13px;line-height:1.5}
       <a href="#/contractors" id="nav-carriers">Контрагенты</a>
       <a href="#/sb" id="nav-sb">Перевозчики · СБ</a>
       <a href="#/finance" id="nav-finance">Финансы</a>
+      <a href="#/zvirky" id="nav-zvirky">Звірки</a>
     </nav>
     <div class="spacer"></div>
     <button class="btn ghost small" id="logoutBtn" type="button">Выйти</button>
@@ -666,6 +680,7 @@ function setNav(active) {
   $('nav-orders').classList.toggle('active', active === 'orders' || active === 'trips' || active === 'deals');
   $('nav-carriers').classList.toggle('active', active === 'carriers');
   $('nav-finance').classList.toggle('active', active === 'finance');
+  $('nav-zvirky').classList.toggle('active', active === 'zvirky');
   $('nav-sb').classList.toggle('active', active === 'sb');
 }
 
@@ -1419,7 +1434,8 @@ async function renderDeal(id, okMsg) {
     removed: [],
     catalog: c.data,
     savedCarriers: new Set(l.data.map((x) => x.carrier_id).filter(Boolean)),   // для них причина блокировки уже не спрашивается
-    origStatus: normStatus(d.data.status)
+    origStatus: normStatus(d.data.status),
+    origMarks: {status: d.data.marks_status == null ? null : d.data.marks_status, qty: d.data.marks_qty == null ? null : d.data.marks_qty}
   };
   drawDeal(okMsg);
 }
@@ -1587,6 +1603,7 @@ function drawDeal(okMsg) {
       '</section>' +
       '<section class="card" aria-label="Счета к оплате"><h3 class="sm">Счета к оплате</h3><div id="dPay"></div></section>' +
       '<section class="card" aria-label="Трекинг"><h3 class="sm">Трекинг</h3><div id="dTrack"></div></section>' +
+      clientBlockHtml(d) +
       '<section class="card" aria-label="Заметки"><h3 class="sm">Заметки</h3><div class="pad" style="padding:10px 14px 14px"><textarea id="dNotes" rows="6" placeholder="Груз, авто, водитель, номера документов">' + val(d.notes) + '</textarea></div></section>' +
       '<section class="card" aria-label="Документы рейса"><h3 class="sm">Документы рейса</h3><div id="dDocs"></div></section>' +
     '</div><aside class="deal-side">' +
@@ -1626,6 +1643,7 @@ function drawDeal(okMsg) {
     $('dExcise').onchange = (e) => { d.cargo_excise = e.target.value === '1'; updateDealCalc(); };
     bindNum('dCargoVal', 'cargo_value_eur');
   }
+  bindClientBlock(d);
 
   const onLine = (e) => { if (lineInput(e, s.lines, () => drawDeal(), !!d.vat)) updateDealCalc(); };
   const onPay = (e) => { if (payGroupEdit(e, s.lines, () => calcDeal(s.deal, s.lines).rows)) updateDealCalc(); };
@@ -1734,6 +1752,8 @@ async function saveDeal(activate) {
     if (lineBad(l)) return fail('Проверьте суммы в строке «' + l.name + '»: только цифры.');
   }
   if (d.cargo_value_eur != null && Number.isNaN(d.cargo_value_eur)) return fail('Проверьте поле «Стоимость груза»: только цифры.');
+  if (d.client_amount != null && !(d.client_amount >= 0)) return fail('Проверьте поле «Сумма для клиента»: только цифры, без минуса.');
+  if (d.marks_qty != null && !(Number.isInteger(d.marks_qty) && d.marks_qty >= 0)) return fail('Количество марок: только целое число без минуса.');
   const blocked = newlyBlocked(s.lines.map((l) => l.carrier_id), s.savedCarriers);
   const reason = blocked.length ? await askOverrideReason(blocked) : null;
   if (blocked.length && !reason) return;
@@ -1749,7 +1769,9 @@ async function saveDeal(activate) {
       currency: dealCur(d), fx_to_eur: dealCur(d) === 'EUR' ? 1 : Number(d.fx_to_eur),
       client_invoice_amount: d.client_invoice_amount == null ? null : d.client_invoice_amount, client_due_date: d.client_due_date || null,
       // Заметки; пометку «Дозаполнить» пересчитываем: заполненное убираем, валюту считаем подтверждённой при сохранении.
-      notes: setMissMark(d.notes, missOf(d, s.lines).filter((l) => l !== 'Валюта')) || null};
+      notes: setMissMark(d.notes, missOf(d, s.lines).filter((l) => l !== 'Валюта')) || null,
+      client_visible: !!d.client_visible, client_amount: d.client_amount == null ? null : d.client_amount, at_warehouse: !!d.at_warehouse,
+      client_comment: String(d.client_comment || '').trim() || null, missing_docs: d.missing_docs || []};
     row.status = activate ? 'active' : normStatus(d.status);
     if (vetReady) Object.assign(row, {cargo_excise: !!d.cargo_excise, cargo_value_eur: d.cargo_value_eur == null ? null : d.cargo_value_eur});
     let r = await db.from('deals').update(row).eq('id', s.id);
@@ -1771,10 +1793,12 @@ async function saveDeal(activate) {
     if (upd.length) { r = await db.from('deal_lines').upsert(upd); if (r.error) throw r.error; }
     if (ins.length) { r = await db.from('deal_lines').insert(ins); if (r.error) throw r.error; }
     await logOverrides(blocked, {deal_id: s.id}, reason);
+    const marksErr = await saveMarks(s.id, s.origMarks, d);
     const cl = await db.from('clients').select('id, name').order('name');
     if (!cl.error) clients = cl.data;
     const justDone = row.status === 'done' && s.origStatus !== 'done', ids = s.lines.map((l) => l.carrier_id);
     await renderDeal(s.id, 'Сохранено. Статус: ' + DEAL_STATUS[row.status] + '.');
+    if (marksErr && $('dealErr')) { $('dealErr').textContent = marksErr; $('dealErr').classList.remove('hidden'); }
     if (justDone) offerRatings('deal', s.id, title, ids);
   } catch (err) {
     fail('Не удалось сохранить: ' + err.message);
@@ -4282,6 +4306,88 @@ function publicRoute() {
   return true;
 }
 
+/* ===== «Звірки»: кабинет клиента его глазами =====
+   Внутри та же страница client.html в режиме просмотра, поэтому вид всегда совпадает с тем, что видит клиент.
+   Данные отдаёт portal_for_client, доступ проверяет база. */
+let zvLast = '', zvWatch = null;
+async function renderZvirky(id) {
+  setNav('zvirky');
+  const hash = location.hash;
+  const r = await db.from('clients').select('id, name, legal_name').order('name');
+  if (r.error) throw loadErr(r);
+  if (location.hash !== hash) return;
+  const cur = r.data.find((c) => c.id === (id || zvLast));
+  zvLast = cur ? cur.id : '';
+  const url = cur ? 'client.html?preview=' + encodeURIComponent(cur.id) : '';
+  $('view').innerHTML =
+    '<div class="top"><div><h1>Звірки</h1><div class="sub">Кабинет клиента его глазами. Здесь только просмотр: данные меняются в карточке заказа, блок «Для клиента».</div></div></div>' +
+    '<div class="zvbar"><div><label for="zvClient">Клиент</label><select id="zvClient"><option value="">— выберите клиента —</option>' +
+      r.data.map((c) => '<option value="' + esc(c.id) + '"' + (cur && c.id === cur.id ? ' selected' : '') + '>' + esc(c.name) + (c.legal_name && c.legal_name !== c.name ? ' (' + esc(c.legal_name) + ')' : '') + '</option>').join('') + '</select></div>' +
+      (cur ? '<a class="btn ghost" href="' + esc(url) + '" target="_blank" rel="noopener" style="text-decoration:none">Відкрити як клієнт</a>' : '') + '</div>' +
+    (cur ? '<iframe class="zvframe" id="zvFrame" title="Кабинет клиента" src="' + esc(url) + '&amp;embed=1"></iframe>' : '<div class="card"><div class="pad" style="padding:20px">Выберите клиента, чтобы увидеть его перевозки и звірку.</div></div>');
+  $('zvClient').onchange = (e) => { zvLast = ''; location.hash = '#/zvirky' + (e.target.value ? '/' + e.target.value : ''); };
+  if (zvWatch) { zvWatch.disconnect(); zvWatch = null; }
+  // Высота окна следует за содержимым, чтобы не было второй прокрутки.
+  if (cur) $('zvFrame').onload = (e) => {
+    const f = e.target, body = f.contentDocument && f.contentDocument.body;
+    if (!body) return;
+    if (zvWatch) zvWatch.disconnect();
+    zvWatch = new ResizeObserver(() => { f.style.height = Math.max(320, Math.ceil(body.getBoundingClientRect().height) + 2) + 'px'; });
+    zvWatch.observe(body);
+  };
+}
+
+/* ----- Карточка заказа: блок «Для клиента» ----- */
+const MARKS_ST = ['Чекаємо', 'Відправлено', 'В дорозі', 'На складі'];
+const CLIENT_DOCS = ['Заявка', 'Рахунок', 'Акт', 'CMR', 'ТТН'];
+function clientBlockHtml(d) {
+  const miss = d.missing_docs || [];
+  return '<section class="card" aria-label="Для клиента"><h3 class="sm">Для клиента</h3><div class="cform">' +
+    '<label class="ck"><input type="checkbox" id="cVis"' + (d.client_visible ? ' checked' : '') + '> Показывать клиенту</label>' +
+    '<label class="ck"><input type="checkbox" id="cWh"' + (d.at_warehouse ? ' checked' : '') + '> Груз на складе в Варшаве</label>' +
+    '<div class="g"><div><label class="l" for="cAmt" id="cAmtL"></label><input id="cAmt" inputmode="decimal" value="' + esc(d.client_amount) + '" placeholder="—"></div>' +
+      '<div><label class="l" for="cMk">Статус марок</label><select id="cMk"><option value="">— не указан —</option>' + MARKS_ST.map((x, i) => '<option value="' + i + '"' + (d.marks_status === i ? ' selected' : '') + '>' + x + '</option>').join('') + '</select></div>' +
+      '<div><label class="l" for="cQty">Количество марок</label><input id="cQty" inputmode="numeric" value="' + esc(d.marks_qty) + '" placeholder="—"></div></div>' +
+    '<div class="hint" id="cAmtHint"></div><div class="hint" id="cMkHint"></div>' +
+    '<div><label class="l" for="cCom">Комментарий для клиента</label><textarea id="cCom" rows="3">' + esc(d.client_comment) + '</textarea><div class="hint">Клиент видит его в блоке «Акцизні марки». Обычные заметки клиенту не показываются.</div></div>' +
+    '<div><div class="l">Недостающие документы</div><div class="docs" id="cDocs">' + CLIENT_DOCS.map((x) => '<label class="ck"><input type="checkbox" value="' + x + '"' + (miss.includes(x) ? ' checked' : '') + '> ' + x + '</label>').join('') + '</div><div class="hint" style="margin-top:4px">Отметьте, чего не хватает. Если ничего не отмечено, после выгрузки клиент видит «Усі документи є».</div></div>' +
+    '</div></section>';
+}
+function bindClientBlock(d) {
+  const paint = () => {
+    $('cAmtL').textContent = 'Сумма для клиента, ' + (CUR_SIGN[dealCur(d)] || dealCur(d)) + (d.vat ? ', с НДС' : '');
+    $('cAmtHint').textContent = d.client_amount == null ? 'Пока сумма пустая, клиент видит «—».' : d.at_warehouse ? 'Пока груз на складе в Варшаве, сумму клиент не видит. Снимите галочку, когда груз выгружен у клиента.' : !d.end_date || d.end_date > todayIso() ? 'Клиент увидит сумму после даты выгрузки.' : '';
+    const on = !!(d.client_visible && d.cargo_excise);
+    $('cMk').disabled = $('cQty').disabled = !on;
+    $('cMkHint').textContent = !on ? 'Марки можно менять, когда заказ показан клиенту и груз акцизный.' : d.marks_updated_at ? 'Марки изменил(а): ' + (d.marks_updated_by || '—') + ', ' + fdt(d.marks_updated_at) : '';
+  };
+  $('cVis').onchange = (e) => { d.client_visible = e.target.checked; paint(); };
+  $('cWh').onchange = (e) => { d.at_warehouse = e.target.checked; paint(); };
+  $('cAmt').oninput = (e) => { d.client_amount = numOrNull(e.target.value); paint(); };
+  $('cMk').onchange = (e) => { d.marks_status = e.target.value === '' ? null : Number(e.target.value); };
+  $('cQty').oninput = (e) => { d.marks_qty = numOrNull(e.target.value); };
+  $('cCom').oninput = (e) => { d.client_comment = e.target.value; };
+  $('cDocs').onchange = () => {
+    const on = Array.from($('cDocs').querySelectorAll('input:checked')).map((x) => x.value);
+    d.missing_docs = on.concat((d.missing_docs || []).filter((x) => !CLIENT_DOCS.includes(x)));
+  };
+  ['dVat', 'dEnd', 'dExcise'].forEach((x) => { if ($(x)) $(x).addEventListener('change', paint); });
+  paint();
+}
+// Марки меняются только через portal_set_marks: она пишет журнал. Клиент мог изменить их, пока карточка открыта,
+// поэтому берём свежие значения из базы и меняем только то, что поменяли здесь. Возвращает текст ошибки или ''.
+async function saveMarks(id, was, d) {
+  const st = d.marks_status == null ? null : d.marks_status, qty = d.marks_qty == null ? null : d.marks_qty;
+  if (!(d.client_visible && d.cargo_excise) || (st === was.status && qty === was.qty)) return '';
+  try {
+    const now = await db.from('deals').select('marks_status, marks_qty').eq('id', id).single();
+    if (now.error) throw now.error;
+    const r = await db.rpc('portal_set_marks', {p_deal: id, p_status: st === was.status ? now.data.marks_status : st, p_qty: qty === was.qty ? now.data.marks_qty : qty});
+    if (r.error) throw r.error;
+    return '';
+  } catch (e) { return 'Заказ сохранён, но марки сохранить не удалось: ' + (e.message || e); }
+}
+
 /* ----- Дашборд: полисы и документы, которые истекают в ближайшие 30 дней ----- */
 async function fillDashExpiring() {
   if (!vetReady || !$('dashExp')) return;
@@ -4339,6 +4445,7 @@ function openPage() {
   if (h === '#/finance/payments') return renderFinance('payments');
   if (h === '#/finance/overheads') return renderFinance('overheads');
   if (h === '#/finance/vat') return renderFinance('vat');
+  if (h === '#/zvirky' || h.startsWith('#/zvirky/')) return renderZvirky(h.slice(9));
   return renderDashboard();
 }
 

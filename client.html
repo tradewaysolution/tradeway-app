@@ -1,0 +1,466 @@
+<!doctype html>
+<html lang="uk">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>TradeWay · кабінет клієнта</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#F3F5F9,#11161F);--card:light-dark(#fff,#1A2130);--ink:light-dark(#1B2433,#E8ECF3);--mute:light-dark(#5E6676,#9AA3B2);--line:light-dark(#E3E7EF,#2A3242);--navy:light-dark(#1F3A5F,#8FA6C9);--acc:#E07A1F;--ok:light-dark(#1E7A4C,#5CC991);--okb:light-dark(#E3F4EA,#173326);--warn:light-dark(#9A5B00,#F0B45C);--warnb:light-dark(#FFF1DC,#3A2A12);--bad:light-dark(#B42318,#FF8A80);--badb:light-dark(#FDE7E5,#3A1A18);--blu:light-dark(#EEF2F8,#1E2738);--onnavy:light-dark(#fff,#11161F)}
+:root.embed{color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit}
+button:focus-visible,input:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button:disabled{cursor:default}
+.top{background:var(--navy);color:var(--onnavy)}
+.top .in{max-width:1080px;margin:0 auto;padding:20px max(4vw,14px) 18px;display:flex;justify-content:space-between;align-items:center;gap:14px}
+.top small{opacity:.8}
+.top h1{margin:2px 0 0;font-size:clamp(22px,3vw,28px);line-height:1.15;overflow-wrap:anywhere}
+.out{flex:none;min-height:40px;padding:0 14px;border:1px solid currentColor;border-radius:10px;background:none;color:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.wrap{max-width:1080px;margin:0 auto;padding:16px max(4vw,14px) 48px}
+.sum{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:baseline;margin:0 0 14px;font-size:17px}
+.sum b{font-size:22px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.sum .l{color:var(--mute);font-size:15px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px}
+.empty{padding:22px 18px;color:var(--mute)}
+.tabs{display:flex;gap:6px;margin:0 0 12px;border-bottom:1px solid var(--line);flex-wrap:wrap;align-items:end}
+.tabs [role=tab]{font-weight:600;min-height:44px;border:0;border-bottom:3px solid transparent;background:none;color:var(--mute);padding:0 12px;cursor:pointer}
+.tabs [role=tab][aria-selected=true]{color:var(--ink);border-bottom-color:var(--acc)}
+.tabs .sp{flex:1}
+.xl{font-size:14px;font-weight:600;min-height:40px;border-radius:10px;border:0;background:#1D6F42;color:#fff;padding:0 14px;cursor:pointer;margin-bottom:6px}
+.hd,.tr{display:grid;grid-template-columns:minmax(0,1.4fr) minmax(0,1.3fr) minmax(0,1.3fr) 100px 168px 110px;gap:12px;align-items:center;padding:0 18px}
+.hd{font-size:12.5px;color:var(--mute);font-weight:600;min-height:40px;border-bottom:1px solid var(--line)}
+.tr{width:100%;color:inherit;text-align:left;background:none;border:0;border-top:1px solid var(--line);cursor:pointer;min-height:54px}
+.hd+.tr{border-top:0}
+.tr:hover{background:var(--blu)}
+.tr span{overflow-wrap:anywhere}
+.tr .nm,.tr .pr{font-weight:600}
+.dm{color:var(--mute)}
+.r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pill{display:inline-block;border-radius:999px;padding:2px 10px;font-size:12.5px;font-weight:600;white-space:nowrap}
+.p-plan{background:var(--blu);color:var(--navy)}.p-road,.p-done{background:var(--warnb);color:var(--warn)}.p-wh{background:var(--blu);color:var(--navy);border:1px solid var(--line)}.p-paid{background:var(--okb);color:var(--ok)}
+.mobl{display:none}
+@media(max-width:760px){
+ .hd{display:none}
+ .tr{grid-template-columns:minmax(0,1fr) auto;gap:2px 10px;padding:12px 16px}
+ .tr .nm{grid-column:1}.tr .pr{grid-column:2;grid-row:1}
+ .tr .fr,.tr .to,.tr .dt{display:none}
+ .tr .mobl{display:block;grid-column:1;color:var(--mute);font-size:14px}
+ .tr .stc{grid-column:2;grid-row:2;text-align:right}
+}
+.back{font-weight:600;border:0;background:none;color:var(--navy);cursor:pointer;min-height:44px;padding:0;margin-bottom:4px}
+#trip h2{margin:0 0 2px;font-size:clamp(19px,2.6vw,24px);line-height:1.25;overflow-wrap:anywhere}
+#trip .sub{color:var(--mute);margin:0 0 14px}
+.blocks{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px;align-items:start}
+.blk{padding:16px 18px}
+.blk h3{margin:0 0 10px;font-size:15px}
+.kv{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:4px 0;border-top:1px solid var(--line)}
+.kv:first-of-type{border-top:0}
+.kv span{color:var(--mute)}
+.kv b{font-variant-numeric:tabular-nums;text-align:right}
+.kv input{width:120px;text-align:right;border:1px solid var(--line);border-radius:8px;padding:6px 8px;background:var(--card);color:var(--ink)}
+.kv .bad,.bad{color:var(--bad)}.okt{color:var(--ok)}
+.stp{display:grid;grid-template-columns:repeat(4,minmax(min-content,1fr));gap:4px;margin:4px 0 10px}
+.stp button{font-size:12px;font-weight:600;min-height:40px;border:0;border-radius:8px;background:var(--line);color:var(--mute);cursor:pointer;padding:4px 2px}
+.stp button.on{background:var(--okb);color:var(--ok)}.stp button.cur{background:var(--warnb);color:var(--warn)}
+.stp button:disabled{cursor:default}
+.mkf{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px}
+.save{font-weight:600;min-height:40px;border:0;border-radius:10px;background:var(--navy);color:var(--onnavy);padding:0 16px;cursor:pointer}
+.save:disabled,.xl:disabled{opacity:.6}
+.cm{margin-top:8px;background:var(--blu);border-radius:10px;padding:8px 12px;font-size:14px;white-space:pre-wrap;overflow-wrap:anywhere}
+.dl{list-style:none;margin:0;padding:0}
+.dl li{padding:6px 0;border-top:1px solid var(--line)}.dl li:first-child{border-top:0}
+.small{font-size:13px;color:var(--mute);overflow-wrap:anywhere}
+.led{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.led th{font-size:12.5px;color:var(--mute);font-weight:600;text-align:left;padding:8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.led td{padding:9px 8px;border-bottom:1px solid var(--line)}
+.led .n{text-align:right;white-space:nowrap}.led td:first-child{white-space:nowrap}
+.led tr.grp td{background:var(--blu);font-weight:700;font-size:13px;color:var(--navy)}
+.scroll{overflow-x:auto;padding:4px 10px 10px}
+/* вхід */
+.auth{min-height:100vh;display:grid;place-items:center;padding:32px 16px}
+.embed .auth{min-height:0}
+.abox{width:100%;max-width:380px;padding:32px 28px;display:flex;flex-direction:column;gap:16px}
+.abox h2{margin:0;font-size:24px;line-height:1.25}
+.abox p{margin:0;color:var(--mute);overflow-wrap:anywhere}
+.abox .co{font-size:13px;color:var(--mute);margin-bottom:-12px}
+.abox label{display:block;font-size:13px;font-weight:500;margin-bottom:4px}
+.abox input{width:100%;min-height:44px;border:1px solid var(--mute);border-radius:10px;padding:8px 12px;background:var(--card);color:var(--ink)}
+.abox .save{min-height:44px}
+.lnk{border:0;background:none;padding:4px 0;color:var(--navy);font-size:14px;font-weight:500;cursor:pointer;align-self:center}
+.err{background:var(--badb);color:var(--bad);border-radius:10px;padding:10px 14px;font-size:14px}
+</style>
+</head>
+<body>
+
+<div id="auth" class="auth">
+  <p id="wait" class="dm" role="status">Завантаження…</p>
+  <form id="loginForm" class="card abox" hidden>
+    <div class="co">TradeWay · кабінет клієнта</div>
+    <h2>Вхід</h2>
+    <div id="loginErr" class="err" role="alert" hidden></div>
+    <div><label for="email">Пошта</label><input id="email" type="email" autocomplete="username" required></div>
+    <div><label for="password">Пароль</label><input id="password" type="password" autocomplete="current-password" required></div>
+    <button class="save" type="submit">Увійти</button>
+    <button class="lnk" type="button" id="forgotLink">Забули пароль?</button>
+  </form>
+  <form id="forgotForm" class="card abox" hidden>
+    <h2>Забули пароль?</h2>
+    <p>Вкажіть пошту, і ми надішлемо посилання, щоб задати новий пароль.</p>
+    <div id="forgotErr" class="err" role="alert" hidden></div>
+    <div><label for="forgotEmail">Пошта</label><input id="forgotEmail" type="email" autocomplete="username" required></div>
+    <button class="save" type="submit">Надіслати посилання</button>
+    <button class="lnk" type="button" data-login>← Назад до входу</button>
+  </form>
+  <form id="passForm" class="card abox" hidden>
+    <h2>Новий пароль</h2>
+    <input id="passUser" type="text" autocomplete="username" readonly hidden>
+    <div id="passErr" class="err" role="alert" hidden></div>
+    <div><label for="pass1">Новий пароль (від 8 символів, з цифрою)</label><input id="pass1" type="password" autocomplete="new-password" required></div>
+    <div><label for="pass2">Повторіть пароль</label><input id="pass2" type="password" autocomplete="new-password" required></div>
+    <button class="save" type="submit">Зберегти та увійти</button>
+  </form>
+  <div id="noteCard" class="card abox" hidden>
+    <h2 id="noteTitle"></h2>
+    <p id="noteText" role="status"></p>
+    <button class="save" type="button" id="noteBtn"></button>
+  </div>
+</div>
+
+<div id="app" hidden>
+  <header class="top"><div class="in"><div><small>TradeWay · кабінет клієнта</small><h1 id="client"></h1></div><button class="out" type="button" id="logout">Вийти</button></div></header>
+  <div class="wrap">
+    <div id="home">
+      <div class="sum" id="sum"></div>
+      <div class="tabs">
+        <div role="tablist" style="display:flex;gap:6px">
+          <button role="tab" type="button" id="t1" aria-controls="v1" aria-selected="true">Перевезення</button>
+          <button role="tab" type="button" id="t2" aria-controls="v2" aria-selected="false">Звірка</button>
+        </div>
+        <span class="sp"></span>
+        <button class="xl" type="button" id="xl">Завантажити Excel</button>
+      </div>
+      <div id="xlErr" class="err" role="alert" style="margin-bottom:12px" hidden></div>
+      <section id="v1" role="tabpanel" aria-labelledby="t1"><div class="card" id="list"></div></section>
+      <section id="v2" role="tabpanel" aria-labelledby="t2" hidden><div class="card scroll"><table class="led">
+        <thead><tr><th>Дата</th><th>Операція</th><th class="n">Нараховано</th><th class="n">Сплачено</th><th class="n">Сальдо</th></tr></thead>
+        <tbody id="led"></tbody></table></div></section>
+    </div>
+    <div id="trip" hidden></div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js" integrity="sha384-GFr3yTh5lJznCbZfpTtXnwboFsxqtTQoeTZCRHhE0579KrRmlCzen5AA8ohaB5ug" crossorigin="anonymous"></script>
+<script>
+/* Кабинет клиента. Данные приходят только из функций базы portal_*: к таблицам страница не обращается.
+   Режим просмотра для владельца CRM: client.html?preview=<id клиента> (&embed=1 — внутри раздела «Звірки»).
+   Доступ в этом режиме проверяет сама база, изменить в нём ничего нельзя. */
+const SUPABASE_URL = 'https://imwfzjeewbfseexumard.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_bz86mNhG0gcyqr67nFhq1Q_9FG6hhaz';
+const XLSX_URL = 'https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js';
+const XLSX_SRI = 'sha384-EnyY0/GSHQGSxSgMwaIPzSESbqoOLSexfnSMN2AP+39Ckmn92stwABZynq1JyzdT';
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+
+const query = new URLSearchParams(location.search);
+const PREVIEW = query.get('preview');
+const EMBED = !!PREVIEW && query.get('embed') === '1';
+if (EMBED) document.documentElement.classList.add('embed');
+
+// Письмо «Новый пароль» возвращает сюда с токенами или с ошибкой в адресе. Смотрим до createClient: он адрес чистит.
+const RESET_FLAG = 'tw-client-recovery';
+const resetFlag = {
+  get: () => { try { return sessionStorage.getItem(RESET_FLAG) === '1'; } catch (e) { return false; } },
+  set: (on) => { try { if (on) sessionStorage.setItem(RESET_FLAG, '1'); else sessionStorage.removeItem(RESET_FLAG); } catch (e) { /* хранилище недоступно */ } }
+};
+const arrival = (() => {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const bad = [query, h].some((x) => x.has('error_code') || x.has('error_description'));
+  if (bad) history.replaceState(null, '', location.pathname);
+  return {bad: bad, recovery: !bad && h.has('access_token') && h.get('type') === 'recovery'};
+})();
+
+// У кабинета свой вход, отдельный от CRM в этом же браузере. Только просмотр владельцем берёт вход CRM.
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {auth: PREVIEW ? {detectSessionInUrl: false} : {storageKey: 'tw-client-auth'}});
+
+/* ----- Екрани входу ----- */
+const CARDS = ['wait', 'loginForm', 'forgotForm', 'passForm', 'noteCard'];
+function showCard(id) {
+  $('app').hidden = true; $('auth').hidden = false;
+  CARDS.forEach((x) => { $(x).hidden = x !== id; });
+}
+function showErr(id, msg) { $(id).textContent = msg || ''; $(id).hidden = !msg; }
+function showLogin(msg) { showErr('loginErr', msg); showCard('loginForm'); }
+function showNote(title, text, btn, onClick) {
+  $('noteTitle').textContent = title; $('noteText').textContent = text; $('noteText').hidden = !text;
+  $('noteBtn').textContent = btn; $('noteBtn').onclick = onClick;
+  showCard('noteCard');
+}
+function showForgot() { $('forgotEmail').value = $('email').value.trim(); showErr('forgotErr'); showCard('forgotForm'); $('forgotEmail').focus(); }
+function showStale() { showNote('Посилання застаріло', 'Воно діє обмежений час і лише один раз. Запросіть нове, і ми надішлемо його на пошту.', 'Надіслати нове', showForgot); }
+function showNewPass(email) { $('passForm').reset(); $('passUser').value = email || ''; showErr('passErr'); showCard('passForm'); $('pass1').focus(); }
+const NET_MSG = 'Немає зв’язку із сервером. Перевірте інтернет і спробуйте ще раз.';
+const isNetErr = (e) => !!e && (e.name === 'AuthRetryableFetchError' || e instanceof TypeError || /failed to fetch|load failed|networkerror/i.test(e.message || ''));
+
+// Кнопка формы занята, пока идёт запрос. Возвращает ошибку или null.
+async function submitAuth(form, busyText, fn) {
+  const btn = form.querySelector('[type=submit]'), txt = btn.textContent;
+  btn.disabled = true; btn.textContent = busyText;
+  try { return (await fn()).error || null; } catch (e) { return e; } finally { btn.disabled = false; btn.textContent = txt; }
+}
+$('loginForm').onsubmit = async (e) => {
+  e.preventDefault(); showErr('loginErr');
+  const err = await submitAuth(e.target, 'Входимо…', () => db.auth.signInWithPassword({email: $('email').value.trim(), password: $('password').value}));
+  if (err) return showErr('loginErr', isNetErr(err) ? NET_MSG : err.status === 429 ? 'Забагато спроб. Спробуйте трохи пізніше.' : 'Не вдалося увійти. Перевірте пошту та пароль.');
+  $('password').value = '';
+  load();
+};
+$('forgotLink').onclick = showForgot;
+document.querySelectorAll('[data-login]').forEach((b) => { b.onclick = () => showLogin(); });
+$('forgotForm').onsubmit = async (e) => {
+  e.preventDefault(); showErr('forgotErr');
+  const email = $('forgotEmail').value.trim();
+  const err = await submitAuth(e.target, 'Надсилаємо…', () => db.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname}));
+  if (isNetErr(err)) return showErr('forgotErr', NET_MSG);
+  if (err && err.status === 429) return showErr('forgotErr', 'Забагато запитів. Спробуйте за годину.');
+  if (err) console.warn('reset password:', err);   // человеку не показываем: по ошибке видно, есть ли такая почта
+  showNote('Перевірте пошту', 'Якщо ' + email + ' має доступ до кабінету, туди надійшов лист із посиланням. Не бачите листа — перевірте «Спам».', 'Назад до входу', () => showLogin());
+};
+$('passForm').onsubmit = async (e) => {
+  e.preventDefault(); showErr('passErr');
+  const p = $('pass1').value;
+  if (p.length < 8 || !/\d/.test(p)) return showErr('passErr', 'Пароль має бути не коротшим за 8 символів і містити цифру.');
+  if (p !== $('pass2').value) return showErr('passErr', 'Паролі не збігаються.');
+  const err = await submitAuth(e.target, 'Зберігаємо…', () => db.auth.updateUser({password: p}));
+  if (err) {
+    if (isNetErr(err)) return showErr('passErr', NET_MSG);
+    if (err.code === 'same_password') return showErr('passErr', 'Це старий пароль, придумайте новий.');
+    if (err.code === 'weak_password') return showErr('passErr', 'Занадто простий пароль, придумайте інший.');
+    if (err.name === 'AuthSessionMissingError' || err.status === 401 || err.status === 403) { resetFlag.set(false); return showStale(); }
+    console.warn('update password:', err);
+    return showErr('passErr', 'Не вдалося зберегти пароль. Спробуйте ще раз.');
+  }
+  resetFlag.set(false); $('passForm').reset();
+  load();
+};
+async function logout() {
+  data = null; trips = []; resetFlag.set(false);
+  $('trip').innerHTML = $('list').innerHTML = $('led').innerHTML = $('sum').innerHTML = '';
+  history.replaceState(null, '', location.pathname);
+  showLogin();
+  try { await db.auth.signOut({scope: 'local'}); } catch (e) { /* вход в этом браузере уже стёрт */ }
+}
+$('logout').onclick = logout;
+
+/* ----- Дані ----- */
+let data = null, trips = [];
+const r2 = (n) => Math.round(n * 100) / 100;
+const SIGN = {EUR: '€', UAH: 'грн', USD: '$'};
+const nf = (n) => n.toLocaleString('uk-UA', {minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2});
+const money = (n, c) => nf(r2(n)) + '\u00a0' + esc(SIGN[c] || c);
+const fd = (s) => s ? s.slice(8, 10) + '.' + s.slice(5, 7) + '.' + s.slice(0, 4) : 'уточнюється';
+const fdt = (s) => { const d = new Date(s); return isNaN(d) ? '' : d.toLocaleDateString('uk-UA', {day: '2-digit', month: '2-digit', year: 'numeric'}) + ' ' + d.toLocaleTimeString('uk-UA', {hour: '2-digit', minute: '2-digit'}); };
+// Изменения со стороны компании подписываем её именем, а не почтой для входа в CRM.
+const who = (email) => /^tradeway\b/i.test(email || '') ? 'TradeWay' : (email || '');
+
+// «Бренд · Звідки → Куди · дата»; у рейсов по Украине бренда нет.
+function parseTitle(title) {
+  const parts = String(title || '').split(' · ').map((x) => x.trim());
+  const i = parts.findIndex((x) => x.includes('→'));
+  if (i < 0) return {name: parts.join(' · ') || 'Перевезення', from: '', to: '', date: ''};
+  const cities = parts[i].split('→').map((x) => x.trim());
+  const m = parts.slice(i + 1).join(' ').match(/\d{2}\.\d{2}\.\d{4}/);
+  return {name: parts.slice(0, i).join(' · ') || 'По Україні', from: cities[0], to: cities.slice(1).join(' → '), date: m ? m[0] : ''};
+}
+function prepare(t) {
+  const x = Object.assign({}, t, parseTitle(t.title));
+  x.date = x.date || fd(t.load_date);
+  x.amount = t.amount == null ? null : Number(t.amount);
+  x.paid = Number(t.paid) || 0;
+  x.done = t.status === 'delivered';
+  x.rest = x.done && x.amount != null ? r2(x.amount - x.paid) : 0;
+  x.isPaid = x.done && x.amount != null && x.rest <= 0;
+  x.late = x.rest > 0 && !!t.due_date && t.due_date < data.today;
+  x.missing_docs = t.missing_docs || [];
+  return x;
+}
+const PILL = {planned: ['p-plan', 'Заплановано'], in_transit: ['p-road', 'В дорозі'], warehouse: ['p-wh', 'На складі у Варшаві'], delivered: ['p-done', 'Доставлено']};
+const pill = (x) => { const p = x.isPaid ? ['p-paid', 'Сплачено'] : PILL[x.status] || ['p-plan', esc(x.status)]; return '<span class="pill ' + p[0] + '">' + p[1] + '</span>'; };
+const price = (x) => x.amount == null ? '<span class="dm">—</span>' : money(x.amount, x.currency);
+// Гривня и евро есть всегда; другая валюта — только если встретилась.
+const currencies = () => ['EUR', 'UAH'].concat(Array.from(new Set(trips.map((x) => x.currency))).filter((c) => c !== 'EUR' && c !== 'UAH'));
+
+// Звірка: начисления по доставленным рейсам и оплаты (оплаты одного дня вместе), сальдо по каждой валюте.
+function ledger() {
+  return currencies().map((cur) => {
+    const rows = [], pays = {};
+    trips.filter((x) => x.currency === cur).forEach((x) => {
+      if (x.done && x.amount != null) rows.push({d: x.unload_date || '', op: x.title, deb: x.amount, cr: 0});
+      if (x.paid) { const k = x.paid_at || ''; pays[k] = r2((pays[k] || 0) + x.paid); }
+    });
+    Object.keys(pays).forEach((d) => rows.push({d: d.slice(0, 10), op: 'Оплата, дякуємо', deb: 0, cr: pays[d]}));
+    rows.sort((a, b) => a.d.localeCompare(b.d) || a.cr - b.cr);
+    let bal = 0;
+    rows.forEach((r) => { bal = r2(bal + r.deb - r.cr); r.bal = bal; });
+    return {cur: cur, rows: rows, total: bal};
+  });
+}
+
+function drawHome() {
+  $('client').textContent = data.client || '';
+  $('sum').innerHTML = '<span class="l">До сплати:</span>' + currencies().map((c) => '<b>' + money(trips.reduce((a, x) => a + (x.currency === c ? x.rest : 0), 0), c) + '</b>').join('');
+  $('list').innerHTML = !trips.length ? '<div class="empty">Перевезень поки немає</div>' :
+    '<div class="hd"><span>Назва</span><span>Завантаження</span><span>Вивантаження</span><span>Дата</span><span>Статус</span><span class="r">Ціна</span></div>' +
+    trips.map((x) => '<button class="tr" type="button" data-id="' + esc(x.id) + '"><span class="nm">' + esc(x.name) + '</span><span class="fr">' + esc(x.from) + '</span><span class="to">' + esc(x.to) + '</span>' +
+      '<span class="dt dm">' + esc(x.date) + '</span><span class="mobl">' + esc([x.from && x.from + ' → ' + x.to, x.date].filter(Boolean).join(' · ')) + '</span>' +
+      '<span class="stc">' + pill(x) + '</span><span class="r pr">' + price(x) + '</span></button>').join('');
+  $('led').innerHTML = ledger().map((g) => '<tr class="grp"><td colspan="5">Розрахунки в ' + esc(g.cur) + '</td></tr>' +
+    (g.rows.length ? g.rows.map((r) => '<tr><td>' + fd(r.d) + '</td><td>' + esc(r.op) + '</td><td class="n">' + (r.deb ? money(r.deb, g.cur) : '') + '</td><td class="n okt">' + (r.cr ? money(r.cr, g.cur) : '') + '</td><td class="n">' + money(r.bal, g.cur) + '</td></tr>').join('')
+      : '<tr><td colspan="5" class="dm">Операцій немає</td></tr>')).join('');
+}
+
+/* ----- Екран рейсу ----- */
+const MARKS = ['Чекаємо', 'Відправлено', 'В дорозі', 'На складі'];
+const changed = (x) => x.marks_updated_at ? 'Змінено: ' + [who(x.marks_updated_by), fdt(x.marks_updated_at)].filter(Boolean).join(', ') : '';
+function drawTrip(x) {
+  const kv = (k, v) => '<div class="kv"><span>' + k + '</span>' + v + '</div>';
+  const st = x.amount == null ? '<b class="dm">—</b>' : x.isPaid ? '<b class="okt">сплачено' + (x.paid_at ? ' ' + fd(x.paid_at) : '') + '</b>' : '<b' + (x.late ? ' class="bad"' : '') + '>не сплачено</b>';
+  const pay = '<div class="card blk"><h3>Оплата</h3>' +
+    kv('Сума' + (x.vat ? ' з ПДВ' : ''), '<b>' + (x.amount == null ? '<span class="dm">ще не виставлена</span>' : money(x.amount, x.currency)) + '</b>') +
+    (x.due_date ? kv('Термін оплати', '<b' + (x.late ? ' class="bad"' : '') + '>' + fd(x.due_date) + '</b>') : '') +
+    (x.amount != null || x.paid ? kv('Сплачено', '<b>' + money(x.paid, x.currency) + '</b>') : '') + kv('Статус', st) + '</div>';
+  const off = PREVIEW ? ' disabled' : '';
+  const marks = !x.excise ? '' : '<div class="card blk"><h3>Акцизні марки</h3><div class="stp" id="mkSt">' +
+    MARKS.map((s, i) => '<button type="button" data-st="' + i + '"' + off + '>' + s + '</button>').join('') + '</div>' +
+    '<label class="kv"><span>Кількість</span><input type="number" min="0" step="1" inputmode="numeric" placeholder="вкажіть" id="mkQty" value="' + esc(x.marks_qty) + '"' + off + '></label>' +
+    (x.client_comment ? '<div class="cm">' + esc(x.client_comment) + '</div>' : '') +
+    '<div class="mkf"><button type="button" class="save" id="mkSave"' + off + '>Зберегти</button><span class="small" id="mkWho" role="status">' + esc(changed(x)) + '</span></div>' +
+    '<div class="err" id="mkErr" role="alert" style="margin-top:10px" hidden></div></div>';
+  const docs = !x.done ? '' : '<div class="card blk"><h3>Необхідні документи</h3>' + (x.missing_docs.length ?
+    '<ul class="dl">' + x.missing_docs.map((d) => '<li><b class="bad">' + esc(d) + '</b></li>').join('') + '</ul>' : '<p class="okt" style="margin:0;font-weight:600">Усі документи є</p>') + '</div>';
+  $('trip').innerHTML = '<button class="back" type="button" id="back">← Усі перевезення</button><h2>' + esc(x.title) + '</h2>' +
+    '<p class="sub">' + pill(x) + ' &nbsp;Завантаження ' + fd(x.load_date) + ' · ' + (x.status === 'warehouse' ? 'зараз на складі у Варшаві' : 'вивантаження ' + fd(x.unload_date)) + '</p>' +
+    '<div class="blocks">' + pay + marks + docs + '</div>';
+  $('back').onclick = () => { location.hash = ''; };
+  if (x.excise) bindMarks(x);
+}
+function bindMarks(x) {
+  let st = x.marks_status == null ? 0 : x.marks_status;
+  const btns = Array.from($('mkSt').children);
+  const paint = () => btns.forEach((b, i) => { b.className = i !== st ? '' : st === 3 ? 'on' : 'cur'; b.setAttribute('aria-pressed', String(i === st)); });
+  btns.forEach((b, i) => { b.onclick = () => { st = i; paint(); }; });
+  paint();
+  $('mkSave').onclick = async () => {
+    showErr('mkErr');
+    const inp = $('mkQty'), raw = inp.value.trim(), qty = raw === '' ? null : Number(raw), sent = st;
+    if (inp.validity.badInput || (qty != null && !(Number.isInteger(qty) && qty >= 0 && qty <= 2147483647))) return showErr('mkErr', 'Кількість: лише ціле число без мінуса.');
+    const btn = $('mkSave'); btn.disabled = true; btn.textContent = 'Зберігаємо…';
+    let r;
+    try { r = await db.rpc('portal_set_marks', {p_deal: x.id, p_status: sent, p_qty: qty}); } catch (e) { r = {error: e}; }
+    if (!r.error) Object.assign(x, {marks_status: sent, marks_qty: qty, marks_updated_by: r.data.by, marks_updated_at: r.data.at});
+    if (!btn.isConnected) return;   // уже открыт другой экран
+    btn.disabled = false; btn.textContent = 'Зберегти';
+    if (r.error) {
+      console.warn('portal_set_marks:', r.error);
+      if (await sessionGone()) return showLogin('Час сеансу вийшов, увійдіть знову.');
+      return showErr('mkErr', isNetErr(r.error) ? NET_MSG : 'Не вдалося зберегти. Спробуйте ще раз.');
+    }
+    $('mkWho').textContent = 'Збережено. ' + changed(x);
+  };
+}
+
+/* ----- Навігація: рейс живе в адресі (#r/<id>), тому кнопка «Назад» у телефоні працює ----- */
+let homeScroll = 0;
+function route() {
+  if (!data) return;
+  const m = location.hash.match(/^#r\/(.+)$/), x = m && trips.find((t) => t.id === m[1]);
+  if (x && $('trip').hidden) homeScroll = window.scrollY;
+  $('home').hidden = !!x; $('trip').hidden = !x;
+  if (x) drawTrip(x); else $('trip').innerHTML = '';
+  if (EMBED && x) { try { window.frameElement.scrollIntoView({block: 'start'}); } catch (e) { /* открыто не в CRM */ } }
+  window.scrollTo(0, x ? 0 : homeScroll);
+}
+window.addEventListener('hashchange', route);
+$('list').onclick = (e) => { const b = e.target.closest('.tr'); if (b) location.hash = 'r/' + b.dataset.id; };
+const selTab = (n) => { ['t1', 't2'].forEach((id, i) => $(id).setAttribute('aria-selected', String(i === n))); $('v1').hidden = n !== 0; $('v2').hidden = n !== 1; };
+$('t1').onclick = () => selTab(0);
+$('t2').onclick = () => selTab(1);
+
+/* ----- Excel ----- */
+let xlsxLoading = null;
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  if (!xlsxLoading) xlsxLoading = new Promise((res, rej) => {
+    const s = document.createElement('script');
+    s.src = XLSX_URL; s.integrity = XLSX_SRI; s.crossOrigin = 'anonymous';
+    s.onload = res; s.onerror = () => { xlsxLoading = null; s.remove(); rej(new Error('xlsx')); };
+    document.head.appendChild(s);
+  });
+  return xlsxLoading;
+}
+function sheetRows() {
+  const rows = [['Звірка розрахунків: ' + (data.client || '')], ['Станом на ' + fd(data.today)]];
+  ledger().forEach((g) => {
+    rows.push([], ['Розрахунки в ' + g.cur], ['Дата', 'Операція', 'Нараховано', 'Сплачено', 'Сальдо']);
+    g.rows.forEach((r) => rows.push([fd(r.d), r.op, r.deb || null, r.cr || null, r.bal]));
+    rows.push(['', 'Сальдо, ' + g.cur, r2(g.rows.reduce((a, r) => a + r.deb, 0)), r2(g.rows.reduce((a, r) => a + r.cr, 0)), g.total]);
+  });
+  return rows;
+}
+$('xl').onclick = async () => {
+  const btn = $('xl'); btn.disabled = true; showErr('xlErr');
+  try {
+    await loadXlsx();
+    const ws = XLSX.utils.aoa_to_sheet(sheetRows());
+    ws['!cols'] = [{wch: 12}, {wch: 62}, {wch: 14}, {wch: 14}, {wch: 14}];
+    Object.keys(ws).forEach((k) => { if (ws[k] && ws[k].t === 'n') ws[k].z = '#,##0.00'; });
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Звірка');
+    XLSX.writeFile(wb, ('Звірка ' + (data.client || '')).replace(/[\\/:*?"<>|«»]/g, '').trim() + ' ' + data.today + '.xlsx');
+  } catch (e) { console.warn('excel:', e); showErr('xlErr', 'Не вдалося сформувати файл. Перевірте інтернет і спробуйте ще раз.'); }
+  btn.disabled = false;
+};
+
+/* ----- Запуск ----- */
+async function sessionGone() { try { return !(await db.auth.getSession()).data.session; } catch (e) { return false; } }
+async function load() {
+  showCard('wait');
+  let r;
+  try { r = PREVIEW ? await db.rpc('portal_for_client', {p_client: PREVIEW}) : await db.rpc('portal_me'); } catch (e) { r = {error: e}; }
+  if (r.error) {
+    console.warn('portal:', r.error);
+    if (PREVIEW && !isNetErr(r.error)) return showNote('Немає доступу', 'Перегляд доступний лише власнику CRM.', 'Оновити', () => location.reload());
+    if (!PREVIEW && await sessionGone()) return showLogin('Час сеансу вийшов, увійдіть знову.');
+    return showNote('Не вдалося завантажити дані', isNetErr(r.error) ? NET_MSG : 'Спробуйте ще раз.', 'Повторити', load);
+  }
+  if (!r.data) return showNote('Немає доступу', '', 'Вийти', logout);
+  data = r.data;
+  trips = (data.trips || []).map(prepare);
+  drawHome();
+  $('logout').hidden = !!PREVIEW;
+  $('auth').hidden = true; $('app').hidden = false;
+  route();
+}
+db.auth.onAuthStateChange((event) => { if (event === 'SIGNED_OUT' && !PREVIEW && !$('app').hidden) { data = null; showLogin('Час сеансу вийшов, увійдіть знову.'); } });
+(async () => {
+  if (arrival.bad) return showStale();
+  let s = null, err = null;
+  try { err = (await db.auth.initialize()).error; s = (await db.auth.getSession()).data.session; } catch (e) { err = err || e; }
+  if (arrival.recovery) {
+    if (isNetErr(err)) return showNote('Немає зв’язку', NET_MSG, 'Повторити', () => location.reload());
+    if (err || !s) return showStale();
+    resetFlag.set(true); history.replaceState(null, '', location.pathname);
+  }
+  if (s && resetFlag.get()) return showNewPass(s.user.email);
+  if (s) return load();
+  if (PREVIEW) return showNote('Немає доступу', 'Спочатку увійдіть у CRM.', 'Оновити', () => location.reload());
+  showLogin();
+})();
+</script>
+</body>
+</html>
